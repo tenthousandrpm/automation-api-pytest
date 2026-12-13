@@ -1,5 +1,6 @@
 """Small functions that create test data with readable defaults and unique names."""
 
+from random import choices
 from typing import TypedDict
 from uuid import uuid4
 
@@ -12,6 +13,11 @@ class NewUser(TypedDict):
 
 def unique(prefix: str) -> str:
     return f"{prefix}-{uuid4().hex[:12]}"
+
+
+def unique_whitespace() -> str:
+    """Blank text that no other test has used, in case the Backend accepts it as a username."""
+    return "".join(choices(" \t", k=40))
 
 
 def new_user(
