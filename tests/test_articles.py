@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -5,8 +6,7 @@ import pytest
 
 from framework.backend_bugs import backend_bug
 from framework.clients.articles import ArticlesClient
-from framework.clients.users import UsersClient
-from framework.data import NewUser, new_article, new_user, unique
+from framework.data import NewUser, new_article, unique
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
 
@@ -39,11 +39,9 @@ def author(http: HttpClient, token: str) -> ArticlesClient:
 
 
 @pytest.fixture
-def other_user(http: HttpClient, users: UsersClient) -> ArticlesClient:
+def other_user(log_in_new_user: Callable[[], HttpClient]) -> ArticlesClient:
     """A client logged in as someone who didn't write `article`."""
-    response = users.register(new_user())
-    response.raise_for_status()
-    return ArticlesClient(http.with_token(response.json()["user"]["token"]))
+    return ArticlesClient(log_in_new_user())
 
 
 @pytest.fixture

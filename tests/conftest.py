@@ -1,9 +1,10 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import httpx
 import pytest
 
 from framework.clients.articles import ArticlesClient
+from framework.clients.profiles import ProfilesClient
 from framework.clients.tags import TagsClient
 from framework.clients.users import UsersClient
 from framework.data import NewUser, credentials, new_user
@@ -46,6 +47,11 @@ def articles(http: HttpClient) -> ArticlesClient:
 
 
 @pytest.fixture
+def profiles(http: HttpClient) -> ProfilesClient:
+    return ProfilesClient(http)
+
+
+@pytest.fixture
 def user(users: UsersClient) -> NewUser:
     """The details of a user who is already registered."""
     details = new_user()
@@ -59,6 +65,18 @@ def token(users: UsersClient, user: NewUser) -> str:
     response = users.login(credentials(user))
     response.raise_for_status()
     return str(response.json()["user"]["token"])
+
+
+@pytest.fixture
+def log_in_new_user(http: HttpClient, users: UsersClient) -> Callable[[], HttpClient]:
+    """Registers another user on each call, and returns a client logged in as them."""
+
+    def log_in() -> HttpClient:
+        response = users.register(new_user())
+        response.raise_for_status()
+        return http.with_token(response.json()["user"]["token"])
+
+    return log_in
 
 
 @pytest.fixture(params=["malformed", "wrong-signature"])
