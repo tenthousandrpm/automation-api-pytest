@@ -1,5 +1,7 @@
 # automation-api-pytest
 
+[![Checks](https://github.com/tenthousandrpm/automation-api-pytest/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/tenthousandrpm/automation-api-pytest/actions/workflows/checks.yml?query=branch%3Amain)
+
 Black-box API tests in Python and pytest for a [RealWorld](https://github.com/realworld-apps/realworld) Backend. The tests talk to the Backend only over HTTP, and the RealWorld project's Official Spec decides what is correct.
 
 ## Getting started
@@ -51,6 +53,10 @@ The defaults need no configuration. To change them, copy `.env.example` to `.env
 Fixtures in `tests/conftest.py` connect the layers, and the functions in `framework/data.py` create test data with unique names. To act as a logged-in user, give a resource client `http.with_token(token)`.
 
 Tests never clean up or assume an empty database. Use `make reset` to start clean.
+
+## Continuous integration
+
+Every pull request and every push to `main` runs `make lint` and `make test` on GitHub Actions, against a fresh Backend. If the tests fail, the Backend's logs are in the "Show Backend logs" step of the run.
 
 ## Further reading
 
