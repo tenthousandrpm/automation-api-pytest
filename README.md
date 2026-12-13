@@ -1,2 +1,58 @@
 # automation-api-pytest
-Python pytest framework for REST API and integration testing.
+
+Black-box API tests in Python and pytest for a [RealWorld](https://github.com/realworld-apps/realworld) Backend. The tests talk to the Backend only over HTTP, and the RealWorld project's Official Spec decides what is correct.
+
+## Getting started
+
+You need Git, Make, [uv](https://docs.astral.sh/uv/) and Docker with Docker Compose.
+
+```bash
+git clone https://github.com/tenthousandrpm/automation-api-pytest.git
+cd automation-api-pytest
+make setup
+make up
+make smoke
+```
+
+Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled frontends, which the tests don't need.
+
+## Commands
+
+| Command       | What it does                                                             |
+| ------------- | ------------------------------------------------------------------------ |
+| `make setup`  | Fetches the Backend and the Official Spec, and installs dependencies     |
+| `make up`     | Starts the Backend and waits until it is ready                           |
+| `make down`   | Stops the Backend and keeps its data                                     |
+| `make reset`  | Deletes the Backend's data and starts it again                           |
+| `make test`   | Runs every test                                                          |
+| `make smoke`  | Runs only the smoke tests                                                |
+| `make lint`   | Checks lint rules, formatting and types                                  |
+| `make format` | Fixes lint problems and formats the code                                 |
+
+To run the tests for one resource, name its file: `uv run pytest tests/test_users.py`.
+
+## Configuration
+
+The defaults need no configuration. To change them, copy `.env.example` to `.env`, or set environment variables:
+
+| Variable           | Default                                | What it sets                                           |
+| ------------------ | -------------------------------------- | ------------------------------------------------------ |
+| `BACKEND_PORT`     | `8001`                                 | The local port used by Docker Compose and the tests    |
+| `BACKEND_BASE_URL` | `http://localhost:<BACKEND_PORT>/api`  | The API to test, if it isn't the local Backend         |
+
+## How it fits together
+
+| Layer              | Where                      | What it does                                                                       |
+| ------------------ | -------------------------- | ---------------------------------------------------------------------------------- |
+| Tests              | `tests/`                   | Say what is done and what is expected. All assertions are here                     |
+| Resource clients   | `framework/clients/`       | Know the endpoints of one resource. They return the raw response and never judge it |
+| Shared HTTP client | `framework/http_client.py` | Adds the base URL and the login token to every request                             |
+
+Fixtures in `tests/conftest.py` connect the layers, and the functions in `framework/data.py` create test data with unique names. To act as a logged-in user, give a resource client `http.with_token(token)`.
+
+Tests never clean up or assume an empty database. Use `make reset` to start clean.
+
+## Further reading
+
+- [Glossary](GLOSSARY.md): what Backend, Official Spec, Agreed Behaviour and Backend Bug mean
+- [Decision records](docs/adr/): why the project is built this way
