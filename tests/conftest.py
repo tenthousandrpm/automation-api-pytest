@@ -3,8 +3,10 @@ from collections.abc import Iterator
 import httpx
 import pytest
 
+from framework.clients.articles import ArticlesClient
 from framework.clients.tags import TagsClient
 from framework.clients.users import UsersClient
+from framework.data import NewUser, credentials, new_user
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
 from framework.settings import Settings
@@ -36,3 +38,34 @@ def tags(http: HttpClient) -> TagsClient:
 @pytest.fixture
 def users(http: HttpClient) -> UsersClient:
     return UsersClient(http)
+
+
+@pytest.fixture
+def articles(http: HttpClient) -> ArticlesClient:
+    return ArticlesClient(http)
+
+
+@pytest.fixture
+def user(users: UsersClient) -> NewUser:
+    """The details of a user who is already registered."""
+    details = new_user()
+    users.register(details).raise_for_status()
+    return details
+
+
+@pytest.fixture
+def token(users: UsersClient, user: NewUser) -> str:
+    """A login token for `user`."""
+    response = users.login(credentials(user))
+    response.raise_for_status()
+    return str(response.json()["user"]["token"])
+
+
+@pytest.fixture(params=["malformed", "wrong-signature"])
+def invalid_token(request: pytest.FixtureRequest, token: str) -> str:
+    """A token the Backend should refuse."""
+    if request.param == "malformed":
+        return "not-a-token"
+    # A real token whose signature no longer matches.
+    content, signature = token.rsplit(".", 1)
+    return f"{content}.{signature[::-1]}"

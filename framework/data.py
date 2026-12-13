@@ -11,6 +11,13 @@ class NewUser(TypedDict):
     password: str
 
 
+class NewArticle(TypedDict):
+    title: str
+    description: str
+    body: str
+    tagList: list[str]
+
+
 def unique(prefix: str) -> str:
     return f"{prefix}-{uuid4().hex[:12]}"
 
@@ -31,3 +38,20 @@ def new_user(
     if email is None:
         email = f"{unique('user')}@example.com"
     return {"username": username, "email": email, "password": password}
+
+
+def credentials(user: NewUser) -> dict[str, object]:
+    """The part of a user's details that they log in with."""
+    return {"email": user["email"], "password": user["password"]}
+
+
+def new_article(*, title: str | None = None) -> NewArticle:
+    """An article with two tags."""
+    if title is None:
+        title = unique("How to train your dragon")
+    return {
+        "title": title,
+        "description": "Ever wonder how?",
+        "body": "You have to believe",
+        "tagList": [unique("dragons"), unique("training")],
+    }
