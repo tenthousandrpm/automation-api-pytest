@@ -27,6 +27,12 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 - **An update moves `updatedAt` forward and leaves `createdAt` as it was.** RealWorld's own Hurl tests expect it too.
 - **An invalid token is ignored when reading a single article.** The response is the same as without a login, because the spec doesn't list 401 for `GET /articles/{slug}`.
 
+## Profiles and following
+
+- **Following someone again, or unfollowing someone you don't follow, succeeds with 200 and changes nothing.** The response shows the profile as usual.
+- **Following or unfollowing yourself is rejected with 422.** Your own profile always shows `following` as `false`.
+- **Reading a profile with an invalid token returns either 200 or 401.** The spec makes the login optional but also lists 401, so either is correct. A 200 shows the same profile as without a login.
+
 ## Errors
 
 - **A rejected field is named in `errors`.** A 409 or 422 response caused by a field has that field's name as a key, such as `email`. The wording of the message is free. Login is the exception described above.
