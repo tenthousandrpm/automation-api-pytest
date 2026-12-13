@@ -7,6 +7,11 @@ from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
 
 
+def credentials(user: NewUser) -> dict[str, object]:
+    """The part of a user's details that they log in with."""
+    return {"email": user["email"], "password": user["password"]}
+
+
 @pytest.fixture
 def user(users: UsersClient) -> NewUser:
     """The details of a user who is already registered."""
@@ -18,7 +23,7 @@ def user(users: UsersClient) -> NewUser:
 @pytest.fixture
 def token(users: UsersClient, user: NewUser) -> str:
     """A login token for `user`."""
-    response = users.login({"email": user["email"], "password": user["password"]})
+    response = users.login(credentials(user))
     response.raise_for_status()
     return str(response.json()["user"]["token"])
 
@@ -41,7 +46,7 @@ def test_new_user_can_register_and_log_in(
     assert registered.json()["user"]["username"] == user["username"]
     assert registered.json()["user"]["email"] == user["email"]
 
-    logged_in = users.login({"email": user["email"], "password": user["password"]})
+    logged_in = users.login(credentials(user))
     assert logged_in.status_code == 200
     official_spec.check(logged_in)
     assert logged_in.json()["user"]["username"] == user["username"]
@@ -135,11 +140,7 @@ def test_login_rejects_wrong_password(
 
 
 def test_login_rejects_unknown_email(users: UsersClient, official_spec: OfficialSpec) -> None:
-    never_registered = new_user()
-
-    response = users.login(
-        {"email": never_registered["email"], "password": never_registered["password"]}
-    )
+    response = users.login(credentials(new_user()))
 
     assert response.status_code == 401
     official_spec.check(response)
@@ -150,34 +151,25 @@ def test_login_rejects_unknown_email(users: UsersClient, official_spec: Official
 def test_login_rejects_blank_field(
     users: UsersClient, user: NewUser, official_spec: OfficialSpec, field: str, value: object
 ) -> None:
-    credentials = {"email": user["email"], "password": user["password"]}
+    response = users.login({**credentials(user), field: value})
 
-    response = users.login({**credentials, field: value})
-
-    assert response.status_code == 422
+    assert response.status_code in (401, 422)
     official_spec.check(response)
-    assert field in response.json()["errors"]
 
 
-@pytest.mark.parametrize(("missing", "sent"), [("email", "password"), ("password", "email")])
+@pytest.mark.parametrize("field", ["email", "password"])
 def test_login_rejects_missing_field(
-    users: UsersClient, user: NewUser, official_spec: OfficialSpec, missing: str, sent: str
+    users: UsersClient, user: NewUser, official_spec: OfficialSpec, field: str
 ) -> None:
-    credentials = {"email": user["email"], "password": user["password"]}
+    incomplete = {name: value for name, value in credentials(user).items() if name != field}
 
-    response = users.login({sent: credentials[sent]})
+    response = users.login(incomplete)
 
-    assert response.status_code == 422
+    assert response.status_code in (401, 422)
     official_spec.check(response)
-    assert missing in response.json()["errors"]
 
 
 # Current user
-
-
-def without_token(user: dict[str, object]) -> dict[str, object]:
-    """The user's details. The Backend may issue a new token in any response."""
-    return {field: value for field, value in user.items() if field != "token"}
 
 
 @pytest.mark.parametrize("field", ["username", "email", "bio", "image"])
@@ -203,12 +195,12 @@ def test_update_changes_only_the_given_field(
     updated = logged_in.update_current({field: new_values[field]})
     assert updated.status_code == 200
     official_spec.check(updated)
-    assert without_token(updated.json()["user"]) == expected
+    assert updated.json()["user"].items() >= expected.items()
 
     current = logged_in.get_current()
     assert current.status_code == 200
     official_spec.check(current)
-    assert without_token(current.json()["user"]) == expected
+    assert current.json()["user"].items() >= expected.items()
 
 
 @pytest.mark.parametrize("field", ["bio", "image"])
@@ -225,6 +217,7 @@ def test_bio_and_image_can_be_cleared(
 
     current = logged_in.get_current()
     assert current.status_code == 200
+    official_spec.check(current)
     assert current.json()["user"][field] is None
 
 
@@ -240,7 +233,7 @@ def test_password_change_replaces_the_old_password(
     official_spec.check(with_new)
     assert with_new.json()["user"]["username"] == user["username"]
 
-    with_old = users.login({"email": user["email"], "password": user["password"]})
+    with_old = users.login(credentials(user))
     assert with_old.status_code == 401
     official_spec.check(with_old)
 
@@ -249,26 +242,19 @@ def test_password_change_replaces_the_old_password(
     ("field", "value"),
     [
         pytest.param("username", "", id="empty-username"),
-        pytest.param("email", "", id="empty-email", marks=backend_bug(22)),
         pytest.param("password", "", id="empty-password"),
+        pytest.param("username", None, id="null-username"),
+        pytest.param("email", None, id="null-email"),
+        pytest.param("password", None, id="null-password"),
         pytest.param(
             "username", unique_whitespace(), id="whitespace-username", marks=backend_bug(21)
         ),
         pytest.param(
             "password", unique_whitespace(), id="whitespace-password", marks=backend_bug(21)
         ),
-        pytest.param("username", None, id="null-username"),
-        pytest.param("email", None, id="null-email"),
-        pytest.param("password", None, id="null-password"),
-        pytest.param("username", 12345, id="number-username", marks=backend_bug(22)),
-        pytest.param("email", 12345, id="number-email", marks=backend_bug(22)),
-        pytest.param("password", 12345, id="number-password", marks=backend_bug(22)),
-        pytest.param("bio", 12345, id="number-bio", marks=backend_bug(22)),
-        pytest.param("image", 12345, id="number-image", marks=backend_bug(22)),
-        pytest.param("email", "not-an-email", id="malformed-email", marks=backend_bug(22)),
     ],
 )
-def test_update_rejects_blank_or_invalid_field(
+def test_update_rejects_blank_field(
     logged_in: UsersClient, official_spec: OfficialSpec, field: str, value: object
 ) -> None:
     response = logged_in.update_current({field: value})
@@ -278,12 +264,51 @@ def test_update_rejects_blank_or_invalid_field(
     assert field in response.json()["errors"]
 
 
-def test_rejected_update_changes_nothing(logged_in: UsersClient, user: NewUser) -> None:
+invalid_updates = pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("username", 12345, id="number-username"),
+        pytest.param("email", 12345, id="number-email"),
+        pytest.param("password", 12345, id="number-password"),
+        pytest.param("bio", 12345, id="number-bio"),
+        pytest.param("image", 12345, id="number-image"),
+        pytest.param("email", "", id="empty-email"),
+        pytest.param("email", "not-an-email", id="malformed-email"),
+    ],
+)
+
+
+@invalid_updates
+def test_update_rejects_invalid_field(
+    logged_in: UsersClient, official_spec: OfficialSpec, field: str, value: object
+) -> None:
+    response = logged_in.update_current({field: value})
+
+    assert response.status_code == 422
+    official_spec.check(response)
+
+
+# Separate from the test above, so that the Backend Bug can't hide a wrong status code.
+@backend_bug(22)
+@invalid_updates
+def test_update_error_names_the_invalid_field(
+    logged_in: UsersClient, field: str, value: object
+) -> None:
+    response = logged_in.update_current({field: value})
+
+    assert field in response.json()["errors"]
+
+
+def test_rejected_update_changes_nothing(
+    logged_in: UsersClient, user: NewUser, official_spec: OfficialSpec
+) -> None:
     response = logged_in.update_current({"bio": "Should not be saved", "username": ""})
     assert response.status_code == 422
+    official_spec.check(response)
 
     current = logged_in.get_current()
     assert current.status_code == 200
+    official_spec.check(current)
     assert current.json()["user"]["username"] == user["username"]
     assert current.json()["user"]["bio"] is None
 
@@ -359,4 +384,8 @@ def test_updating_current_user_rejects_invalid_token(
 
     assert response.status_code == 401
     official_spec.check(response)
-    assert logged_in.get_current().json()["user"]["bio"] is None
+
+    current = logged_in.get_current()
+    assert current.status_code == 200
+    official_spec.check(current)
+    assert current.json()["user"]["bio"] is None

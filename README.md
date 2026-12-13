@@ -79,7 +79,7 @@ GET http://localhost:8001/api/articles/my-article/comments returned a 200 respon
 
 ## Backend Bugs
 
-When a test exposes a Backend Bug, log it as an issue labelled [`backend-bug`](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and mark the test with the issue number:
+When a test exposes a Backend Bug, log it as an issue labelled [`backend-bug`](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and mark the test with the issue number, using `backend_bug` from `framework/backend_bugs.py`:
 
 ```python
 @backend_bug(23)
