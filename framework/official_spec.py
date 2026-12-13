@@ -6,6 +6,7 @@ import httpx
 import yaml
 from openapi_core import OpenAPI
 from openapi_core.datatypes import RequestParameters
+from openapi_core.deserializing.media_types.exceptions import MediaTypeDeserializeError
 from openapi_core.exceptions import OpenAPIError
 from openapi_core.validation.schemas.exceptions import InvalidSchemaValue
 
@@ -43,8 +44,11 @@ class OfficialSpec:
 def _describe(error: OpenAPIError) -> list[str]:
     cause = error.__cause__
     if isinstance(cause, InvalidSchemaValue):
-        fields: Iterable[Any] = cause.schema_errors  # jsonschema errors, typed only as Exception
-        return [f"{field.json_path}: {field.message}" for field in fields]
+        schema_errors: Iterable[Any] = cause.schema_errors  # typed only as Exception
+        return [f"{problem.json_path}: {problem.message}" for problem in schema_errors]
+    if isinstance(cause, MediaTypeDeserializeError):
+        # Its own message can't be shown if the body isn't valid UTF-8.
+        return [f"The body isn't valid {cause.mimetype}: {cause.value!r}"]
     return [str(cause or error)]
 
 

@@ -44,12 +44,12 @@ The defaults need no configuration. To change them, copy `.env.example` to `.env
 
 ## How it fits together
 
-| Layer               | Where                        | What it does                                                                        |
-| ------------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
-| Tests               | `tests/`                     | Say what is done and what is expected. All assertions are here                      |
-| Resource clients    | `framework/clients/`         | Know the endpoints of one resource. They return the raw response and never judge it |
-| Shared HTTP client  | `framework/http_client.py`   | Adds the base URL and the login token to every request                              |
-| Official Spec check | `framework/official_spec.py` | Checks a response against the Official Spec. Tests decide when to call it           |
+| Layer               | Where                        | What it does                                                                          |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| Tests               | `tests/`                     | Say what is done and what is expected, directly or by calling the Official Spec check |
+| Resource clients    | `framework/clients/`         | Know the endpoints of one resource. They return the raw response and never judge it   |
+| Shared HTTP client  | `framework/http_client.py`   | Adds the base URL and the login token to every request                                |
+| Official Spec check | `framework/official_spec.py` | Checks a response against the Official Spec, when a test asks it to                   |
 
 Fixtures in `tests/conftest.py` connect the layers, and the functions in `framework/data.py` create test data with unique names. To act as a logged-in user, give a resource client `http.with_token(token)`.
 
@@ -75,7 +75,7 @@ GET http://localhost:8001/api/articles/my-article/comments returned a 200 respon
   $.comments[1].author.following: 'no' is not of type 'boolean'
 ```
 
-`$` is the whole response body. The check accepts any status code the spec lists for the endpoint, and it can't tell whether values are right, so also assert the status code and the values that matter.
+`$` is the whole response body. Fields the spec doesn't mention are allowed. The check accepts any status code the spec lists for the endpoint, and it can't tell whether values are right, so also assert the status code and the values that matter.
 
 ## Continuous integration
 
