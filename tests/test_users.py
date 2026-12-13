@@ -13,22 +13,6 @@ def credentials(user: NewUser) -> dict[str, object]:
 
 
 @pytest.fixture
-def user(users: UsersClient) -> NewUser:
-    """The details of a user who is already registered."""
-    details = new_user()
-    users.register(details).raise_for_status()
-    return details
-
-
-@pytest.fixture
-def token(users: UsersClient, user: NewUser) -> str:
-    """A login token for `user`."""
-    response = users.login(credentials(user))
-    response.raise_for_status()
-    return str(response.json()["user"]["token"])
-
-
-@pytest.fixture
 def logged_in(http: HttpClient, token: str) -> UsersClient:
     """A client logged in as `user`."""
     return UsersClient(http.with_token(token))
@@ -368,15 +352,6 @@ def test_updating_current_user_requires_a_token(
 
     assert response.status_code == 401
     official_spec.check(response)
-
-
-@pytest.fixture(params=["malformed", "wrong-signature"])
-def invalid_token(request: pytest.FixtureRequest, token: str) -> str:
-    if request.param == "malformed":
-        return "not-a-token"
-    # A real token whose signature no longer matches.
-    content, signature = token.rsplit(".", 1)
-    return f"{content}.{signature[::-1]}"
 
 
 def test_reading_current_user_rejects_invalid_token(
