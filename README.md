@@ -77,6 +77,17 @@ GET http://localhost:8001/api/articles/my-article/comments returned a 200 respon
 
 `$` is the whole response body. Fields the spec doesn't mention are allowed. The check accepts any status code the spec lists for the endpoint, and it can't tell whether values are right, so also assert the status code and the values that matter.
 
+## Backend Bugs
+
+When a test exposes a Backend Bug, log it as an issue labelled [`backend-bug`](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and mark the test with the issue number:
+
+```python
+@backend_bug(23)
+def test_update_rejects_no_fields(...) -> None:
+```
+
+The test is then expected to fail. Once the bug is fixed, the run fails until the mark is removed. For a single parametrized case, use `pytest.param(..., marks=backend_bug(23))`.
+
 ## Continuous integration
 
 Every pull request and every push to `main` runs `make lint` and `make test` on GitHub Actions, against a fresh Backend. If the tests fail, the Backend's logs are in the "Show Backend logs" step of the run.
@@ -84,4 +95,5 @@ Every pull request and every push to `main` runs `make lint` and `make test` on 
 ## Further reading
 
 - [Glossary](GLOSSARY.md): what Backend, Official Spec, Agreed Behaviour and Backend Bug mean
+- [Agreed Behaviours](docs/agreed-behaviours.md): what we expect where the Official Spec is silent or ambiguous
 - [Decision records](docs/adr/): why the project is built this way
