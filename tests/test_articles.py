@@ -14,7 +14,7 @@ Article = dict[str, Any]
 
 
 def content(article: Article) -> Article:
-    """The fields an author writes. Tags are sorted, because the spec doesn't give them an order."""
+    """The fields an author writes. Tags are sorted, because any order is correct."""
     return {
         "title": article["title"],
         "description": article["description"],
@@ -23,12 +23,13 @@ def content(article: Article) -> Article:
     }
 
 
-def assert_unchanged(reader: ArticlesClient, article: Article, official_spec: OfficialSpec) -> None:
-    """Fail unless `reader` can still read exactly this article."""
+def assert_reads_as(reader: ArticlesClient, article: Article, official_spec: OfficialSpec) -> None:
+    """Fail unless `reader` gets exactly this article when reading it at its slug."""
     response = reader.get(article["slug"])
     assert response.status_code == 200
     official_spec.check(response)
-    assert response.json()["article"] == article
+    result = response.json()["article"]
+    assert {**result, **content(result)} == {**article, **content(article)}
 
 
 @pytest.fixture
@@ -76,10 +77,7 @@ def test_created_article_can_be_read_by_anyone(
     assert article["favoritesCount"] == 0
 
     for reader in (author, articles, other_user):
-        read = reader.get(article["slug"])
-        assert read.status_code == 200
-        official_spec.check(read)
-        assert read.json()["article"] == article
+        assert_reads_as(reader, article, official_spec)
 
 
 @pytest.mark.parametrize(
@@ -95,10 +93,7 @@ def test_article_can_be_created_without_tags(
     official_spec.check(created)
     assert created.json()["article"]["tagList"] == []
 
-    read = author.get(created.json()["article"]["slug"])
-    assert read.status_code == 200
-    official_spec.check(read)
-    assert read.json()["article"]["tagList"] == []
+    assert_reads_as(author, created.json()["article"], official_spec)
 
 
 def test_repeated_tag_is_kept_once(author: ArticlesClient, official_spec: OfficialSpec) -> None:
@@ -109,6 +104,7 @@ def test_repeated_tag_is_kept_once(author: ArticlesClient, official_spec: Offici
     assert response.status_code == 201
     official_spec.check(response)
     assert response.json()["article"]["tagList"] == [tag]
+    assert_reads_as(author, response.json()["article"], official_spec)
 
 
 @pytest.mark.parametrize("writer", ["author", "other_user"])
@@ -250,8 +246,8 @@ def test_creation_rejects_missing_field(
 long_values = pytest.mark.parametrize(
     ("field", "value"),
     [
-        pytest.param("title", "long title " * 100 + "end", id="title"),
-        pytest.param("tagList", ["long tag " * 100 + "end"], id="tag"),
+        pytest.param("title", unique("long title " * 100), id="title"),
+        pytest.param("tagList", [unique("long tag " * 100)], id="tag"),
     ],
 )
 
@@ -267,6 +263,7 @@ def test_creation_with_long_value_keeps_or_rejects_it(
     official_spec.check(response)
     if response.status_code == 201:
         assert response.json()["article"][field] == value
+        assert_reads_as(author, response.json()["article"], official_spec)
     else:
         assert field in response.json()["errors"]
 
@@ -282,6 +279,7 @@ def test_update_with_long_value_keeps_or_rejects_it(
     official_spec.check(response)
     if response.status_code == 200:
         assert response.json()["article"][field] == value
+        assert_reads_as(author, response.json()["article"], official_spec)
     else:
         assert field in response.json()["errors"]
 
@@ -326,10 +324,7 @@ def test_update_can_remove_all_tags(
     official_spec.check(updated)
     assert updated.json()["article"]["tagList"] == []
 
-    read = author.get(updated.json()["article"]["slug"])
-    assert read.status_code == 200
-    official_spec.check(read)
-    assert read.json()["article"]["tagList"] == []
+    assert_reads_as(author, updated.json()["article"], official_spec)
 
 
 def test_update_without_fields_changes_nothing(
@@ -340,6 +335,7 @@ def test_update_without_fields_changes_nothing(
     assert response.status_code == 200
     official_spec.check(response)
     assert content(response.json()["article"]) == content(article)
+    assert_reads_as(author, response.json()["article"], official_spec)
 
 
 def test_article_can_be_renamed_to_a_used_title(
@@ -369,7 +365,7 @@ def test_rejected_update_changes_nothing(
     assert response.status_code == 422
     official_spec.check(response)
 
-    assert_unchanged(author, article, official_spec)
+    assert_reads_as(author, article, official_spec)
 
 
 # Deleting
@@ -403,7 +399,7 @@ def test_only_the_author_can_update_an_article(
     official_spec.check(response)
     assert "article" in response.json()["errors"]
 
-    assert_unchanged(articles, article, official_spec)
+    assert_reads_as(articles, article, official_spec)
 
 
 def test_only_the_author_can_delete_an_article(
@@ -417,7 +413,7 @@ def test_only_the_author_can_delete_an_article(
     official_spec.check(response)
     assert "article" in response.json()["errors"]
 
-    assert_unchanged(articles, article, official_spec)
+    assert_reads_as(articles, article, official_spec)
 
 
 # Articles that don't exist
@@ -472,7 +468,7 @@ def test_updating_an_article_requires_a_token(
     assert response.status_code == 401
     official_spec.check(response)
 
-    assert_unchanged(articles, article, official_spec)
+    assert_reads_as(articles, article, official_spec)
 
 
 def test_deleting_an_article_requires_a_token(
@@ -482,7 +478,7 @@ def test_deleting_an_article_requires_a_token(
     assert response.status_code == 401
     official_spec.check(response)
 
-    assert_unchanged(articles, article, official_spec)
+    assert_reads_as(articles, article, official_spec)
 
 
 @pytest.fixture
@@ -510,7 +506,7 @@ def test_updating_an_article_rejects_invalid_token(
     assert response.status_code == 401
     official_spec.check(response)
 
-    assert_unchanged(articles, article, official_spec)
+    assert_reads_as(articles, article, official_spec)
 
 
 def test_deleting_an_article_rejects_invalid_token(
@@ -523,10 +519,10 @@ def test_deleting_an_article_rejects_invalid_token(
     assert response.status_code == 401
     official_spec.check(response)
 
-    assert_unchanged(articles, article, official_spec)
+    assert_reads_as(articles, article, official_spec)
 
 
 def test_reading_an_article_ignores_invalid_token(
     intruder: ArticlesClient, article: Article, official_spec: OfficialSpec
 ) -> None:
-    assert_unchanged(intruder, article, official_spec)
+    assert_reads_as(intruder, article, official_spec)

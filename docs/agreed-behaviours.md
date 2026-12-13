@@ -20,6 +20,7 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 - **A title, description or body made only of whitespace is blank.** It is rejected with 422, like an empty one, on creation and update.
 - **A blank tag is rejected with 422.** This applies to an empty tag and one made only of whitespace, on creation and update.
 - **A tag sent twice is kept once.**
+- **Tags can be returned in any order.**
 - **A very long title or tag is either kept in full or rejected with 422.** The spec sets no limit, so either is correct.
 - **An update without any fields succeeds with 200 and changes no content.** Unlike for users, the spec doesn't require a field.
 - **A rejected update changes nothing.** If one field is invalid, the valid fields sent with it aren't saved either.

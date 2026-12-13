@@ -6,7 +6,7 @@ import pytest
 from framework.clients.articles import ArticlesClient
 from framework.clients.tags import TagsClient
 from framework.clients.users import UsersClient
-from framework.data import NewUser, new_user
+from framework.data import NewUser, credentials, new_user
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
 from framework.settings import Settings
@@ -56,7 +56,7 @@ def user(users: UsersClient) -> NewUser:
 @pytest.fixture
 def token(users: UsersClient, user: NewUser) -> str:
     """A login token for `user`."""
-    response = users.login({"email": user["email"], "password": user["password"]})
+    response = users.login(credentials(user))
     response.raise_for_status()
     return str(response.json()["user"]["token"])
 

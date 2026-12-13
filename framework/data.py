@@ -40,6 +40,11 @@ def new_user(
     return {"username": username, "email": email, "password": password}
 
 
+def credentials(user: NewUser) -> dict[str, object]:
+    """The part of a user's details that they log in with."""
+    return {"email": user["email"], "password": user["password"]}
+
+
 def new_article(*, title: str | None = None) -> NewArticle:
     """An article with two tags."""
     if title is None:

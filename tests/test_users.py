@@ -2,14 +2,9 @@ import pytest
 
 from framework.backend_bugs import backend_bug
 from framework.clients.users import UsersClient
-from framework.data import NewUser, new_user, unique, unique_whitespace
+from framework.data import NewUser, credentials, new_user, unique, unique_whitespace
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
-
-
-def credentials(user: NewUser) -> dict[str, object]:
-    """The part of a user's details that they log in with."""
-    return {"email": user["email"], "password": user["password"]}
 
 
 @pytest.fixture
