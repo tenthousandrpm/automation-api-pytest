@@ -6,6 +6,7 @@ import pytest
 from framework.clients.tags import TagsClient
 from framework.clients.users import UsersClient
 from framework.http_client import HttpClient
+from framework.official_spec import OfficialSpec
 from framework.settings import Settings
 
 
@@ -19,6 +20,12 @@ def http(settings: Settings) -> Iterator[HttpClient]:
     """The shared HTTP client, without a login."""
     with httpx.Client(base_url=settings.api_url) as connection:
         yield HttpClient(connection)
+
+
+@pytest.fixture(scope="session")
+def official_spec(settings: Settings) -> OfficialSpec:
+    """Checks whether a response matches the Official Spec."""
+    return OfficialSpec(settings.api_url)
 
 
 @pytest.fixture
