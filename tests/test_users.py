@@ -127,6 +127,19 @@ def test_registration_rejects_taken_email(
     assert "email" in response.json()["errors"]
 
 
+@backend_bug(24)
+def test_registration_rejects_taken_email_in_different_case(
+    users: UsersClient, user: NewUser, official_spec: OfficialSpec
+) -> None:
+    name, domain = user["email"].split("@")
+
+    response = users.register(new_user(email=f"{name.upper()}@{domain}"))
+
+    assert response.status_code == 409
+    official_spec.check(response)
+    assert "email" in response.json()["errors"]
+
+
 # Login
 
 
