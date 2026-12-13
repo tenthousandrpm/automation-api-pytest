@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import httpx
 import pytest
@@ -65,6 +65,18 @@ def token(users: UsersClient, user: NewUser) -> str:
     response = users.login(credentials(user))
     response.raise_for_status()
     return str(response.json()["user"]["token"])
+
+
+@pytest.fixture
+def log_in_new_user(http: HttpClient, users: UsersClient) -> Callable[[], HttpClient]:
+    """Registers another user on each call, and returns a client logged in as them."""
+
+    def log_in() -> HttpClient:
+        response = users.register(new_user())
+        response.raise_for_status()
+        return http.with_token(response.json()["user"]["token"])
+
+    return log_in
 
 
 @pytest.fixture(params=["malformed", "wrong-signature"])

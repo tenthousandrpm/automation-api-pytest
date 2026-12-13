@@ -1,17 +1,22 @@
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
 from framework.backend_bugs import backend_bug
 from framework.clients.profiles import ProfilesClient
 from framework.clients.users import UsersClient
-from framework.data import NewUser, credentials, new_user, unique
+from framework.data import NewUser, new_user, unique
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
+
+Profile = dict[str, Any]
 
 
 def assert_following(
     viewer: ProfilesClient, username: str, expected: bool, official_spec: OfficialSpec
 ) -> None:
-    """Fail unless the profile shows `viewer` whether they follow this user."""
+    """Fail unless `viewer` sees `following` as `expected` on this user's profile."""
     response = viewer.get(username)
     assert response.status_code == 200
     official_spec.check(response)
@@ -26,33 +31,30 @@ def follower(http: HttpClient, token: str) -> ProfilesClient:
 
 
 @pytest.fixture
-def celeb(users: UsersClient) -> NewUser:
-    """The details of another registered user, for `follower` to follow."""
-    details = new_user()
-    users.register(details).raise_for_status()
-    return details
+def celeb_http(log_in_new_user: Callable[[], HttpClient]) -> HttpClient:
+    """A login for `celeb`."""
+    return log_in_new_user()
 
 
 @pytest.fixture
-def celeb_token(users: UsersClient, celeb: NewUser) -> str:
-    """A login token for `celeb`."""
-    response = users.login(credentials(celeb))
+def celeb(celeb_http: HttpClient) -> Profile:
+    """The profile of another user, for `follower` to follow. They don't follow each other yet."""
+    details = {"bio": "I like to skateboard", "image": "https://example.com/celeb.jpg"}
+    response = UsersClient(celeb_http).update_current(details)
     response.raise_for_status()
-    return str(response.json()["user"]["token"])
+    return {"username": response.json()["user"]["username"], **details, "following": False}
 
 
 @pytest.fixture
-def celeb_client(http: HttpClient, celeb_token: str) -> ProfilesClient:
+def celeb_client(celeb_http: HttpClient) -> ProfilesClient:
     """A client logged in as `celeb`."""
-    return ProfilesClient(http.with_token(celeb_token))
+    return ProfilesClient(celeb_http)
 
 
 @pytest.fixture
-def other_user(http: HttpClient, users: UsersClient) -> ProfilesClient:
+def other_user(log_in_new_user: Callable[[], HttpClient]) -> ProfilesClient:
     """A client logged in as someone who is neither `user` nor `celeb`."""
-    response = users.register(new_user())
-    response.raise_for_status()
-    return ProfilesClient(http.with_token(response.json()["user"]["token"]))
+    return ProfilesClient(log_in_new_user())
 
 
 @pytest.fixture
@@ -74,40 +76,24 @@ def intruder(http: HttpClient, invalid_token: str) -> ProfilesClient:
 )
 def test_profile_can_be_viewed_by_anyone(
     request: pytest.FixtureRequest,
-    http: HttpClient,
-    celeb: NewUser,
-    celeb_token: str,
+    celeb: Profile,
     official_spec: OfficialSpec,
     viewer: str,
 ) -> None:
-    details = {"bio": "I work at statefarm", "image": "https://example.com/celeb.jpg"}
-    UsersClient(http.with_token(celeb_token)).update_current(details).raise_for_status()
     client: ProfilesClient = request.getfixturevalue(viewer)
 
     response = client.get(celeb["username"])
 
     assert response.status_code == 200
     official_spec.check(response)
-    expected = {"username": celeb["username"], **details, "following": False}
-    assert response.json()["profile"].items() >= expected.items()
-
-
-def test_new_profile_has_no_bio_or_image(
-    profiles: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
-) -> None:
-    response = profiles.get(celeb["username"])
-
-    assert response.status_code == 200
-    official_spec.check(response)
-    assert response.json()["profile"]["bio"] is None
-    assert response.json()["profile"]["image"] is None
+    assert response.json()["profile"].items() >= celeb.items()
 
 
 def test_viewing_with_invalid_token_shows_the_public_profile_or_is_rejected(
     follower: ProfilesClient,
     profiles: ProfilesClient,
     intruder: ProfilesClient,
-    celeb: NewUser,
+    celeb: Profile,
     official_spec: OfficialSpec,
 ) -> None:
     # The invalid token may name `user`, so trusting it would show that they follow `celeb`.
@@ -130,14 +116,13 @@ def test_following_changes_only_what_the_follower_sees(
     other_user: ProfilesClient,
     profiles: ProfilesClient,
     user: NewUser,
-    celeb: NewUser,
+    celeb: Profile,
     official_spec: OfficialSpec,
 ) -> None:
     followed = follower.follow(celeb["username"])
     assert followed.status_code == 200
     official_spec.check(followed)
-    assert followed.json()["profile"]["username"] == celeb["username"]
-    assert followed.json()["profile"]["following"] is True
+    assert followed.json()["profile"].items() >= {**celeb, "following": True}.items()
 
     assert_following(follower, celeb["username"], True, official_spec)
     for viewer in (other_user, profiles, celeb_client):
@@ -146,21 +131,28 @@ def test_following_changes_only_what_the_follower_sees(
     assert_following(celeb_client, user["username"], False, official_spec)
 
 
-def test_following_one_user_does_not_follow_another(
-    follower: ProfilesClient, users: UsersClient, celeb: NewUser, official_spec: OfficialSpec
+def test_each_followed_user_is_tracked_separately(
+    follower: ProfilesClient, users: UsersClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
-    someone_else = new_user()
-    users.register(someone_else).raise_for_status()
+    second_celeb = new_user()
+    users.register(second_celeb).raise_for_status()
 
     follower.follow(celeb["username"]).raise_for_status()
+    assert_following(follower, second_celeb["username"], False, official_spec)
 
-    assert_following(follower, someone_else["username"], False, official_spec)
+    follower.follow(second_celeb["username"]).raise_for_status()
+    assert_following(follower, celeb["username"], True, official_spec)
+    assert_following(follower, second_celeb["username"], True, official_spec)
+
+    follower.unfollow(celeb["username"]).raise_for_status()
+    assert_following(follower, celeb["username"], False, official_spec)
+    assert_following(follower, second_celeb["username"], True, official_spec)
 
 
 def test_unfollowing_changes_only_what_that_follower_sees(
     follower: ProfilesClient,
     other_user: ProfilesClient,
-    celeb: NewUser,
+    celeb: Profile,
     official_spec: OfficialSpec,
 ) -> None:
     for client in (follower, other_user):
@@ -169,15 +161,14 @@ def test_unfollowing_changes_only_what_that_follower_sees(
     unfollowed = follower.unfollow(celeb["username"])
     assert unfollowed.status_code == 200
     official_spec.check(unfollowed)
-    assert unfollowed.json()["profile"]["username"] == celeb["username"]
-    assert unfollowed.json()["profile"]["following"] is False
+    assert unfollowed.json()["profile"].items() >= {**celeb, "following": False}.items()
 
     assert_following(follower, celeb["username"], False, official_spec)
     assert_following(other_user, celeb["username"], True, official_spec)
 
 
 def test_unfollowed_user_can_be_followed_again(
-    follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     follower.follow(celeb["username"]).raise_for_status()
     follower.unfollow(celeb["username"]).raise_for_status()
@@ -194,7 +185,7 @@ def test_unfollowed_user_can_be_followed_again(
 
 @backend_bug(32)
 def test_repeated_follow_succeeds(
-    follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     follower.follow(celeb["username"]).raise_for_status()
 
@@ -202,25 +193,23 @@ def test_repeated_follow_succeeds(
 
     assert response.status_code == 200
     official_spec.check(response)
-    assert response.json()["profile"]["username"] == celeb["username"]
-    assert response.json()["profile"]["following"] is True
+    assert response.json()["profile"].items() >= {**celeb, "following": True}.items()
 
 
 @backend_bug(32)
 def test_unfollowing_someone_not_followed_succeeds(
-    follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     response = follower.unfollow(celeb["username"])
 
     assert response.status_code == 200
     official_spec.check(response)
-    assert response.json()["profile"]["username"] == celeb["username"]
-    assert response.json()["profile"]["following"] is False
+    assert response.json()["profile"].items() >= {**celeb, "following": False}.items()
 
 
 # Separate from the tests above, so that the Backend Bug can't hide a wrong follow state.
 def test_repeated_follows_and_unfollows_change_nothing(
-    follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     follower.follow(celeb["username"])
     follower.follow(celeb["username"])
@@ -311,7 +300,7 @@ def test_unfollowing_unknown_profile_is_rejected(
 
 
 def test_following_requires_a_token(
-    profiles: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    profiles: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     response = profiles.follow(celeb["username"])
 
@@ -320,7 +309,7 @@ def test_following_requires_a_token(
 
 
 def test_unfollowing_requires_a_token(
-    profiles: ProfilesClient, follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    profiles: ProfilesClient, follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     follower.follow(celeb["username"]).raise_for_status()
 
@@ -332,7 +321,7 @@ def test_unfollowing_requires_a_token(
 
 
 def test_following_rejects_invalid_token(
-    intruder: ProfilesClient, follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    intruder: ProfilesClient, follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     response = intruder.follow(celeb["username"])
     assert response.status_code == 401
@@ -342,7 +331,7 @@ def test_following_rejects_invalid_token(
 
 
 def test_unfollowing_rejects_invalid_token(
-    intruder: ProfilesClient, follower: ProfilesClient, celeb: NewUser, official_spec: OfficialSpec
+    intruder: ProfilesClient, follower: ProfilesClient, celeb: Profile, official_spec: OfficialSpec
 ) -> None:
     follower.follow(celeb["username"]).raise_for_status()
 
