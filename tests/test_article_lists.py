@@ -92,6 +92,9 @@ def test_tag_filter_lists_only_articles_with_that_tag(
 
     assert slugs(listed) == slugs([second, first])
     assert count == 2
+    # Each article is listed with all its tags, in any order.
+    for article, created in zip(listed, [second, first], strict=True):
+        assert sorted(article["tagList"]) == sorted(created["tagList"])
 
 
 def test_favorited_filter_lists_only_articles_that_user_favorited(
@@ -105,11 +108,13 @@ def test_favorited_filter_lists_only_articles_that_user_favorited(
     newest, middle, oldest = slugs(three_articles)
     for slug in (newest, oldest):
         author.favorite(slug).raise_for_status()
-    other_author.favorite(middle).raise_for_status()
+    for slug in (newest, middle):
+        other_author.favorite(slug).raise_for_status()
 
     listed, count = read_list(articles, official_spec, favorited=user["username"])
 
     assert slugs(listed) == [newest, oldest]
+    assert [article["favoritesCount"] for article in listed] == [2, 1]
     assert count == 2
 
 
@@ -180,22 +185,47 @@ def test_editing_an_article_does_not_move_it(
 # Pagination
 
 
-def test_list_returns_the_20_newest_articles_by_default(
-    articles: ArticlesClient, author: ArticlesClient, user: NewUser, official_spec: OfficialSpec
-) -> None:
-    newest_first = [create_article(author) for _ in range(21)][::-1]
+@pytest.fixture
+def more_than_a_page(author: ArticlesClient) -> list[Article]:
+    """Everything `user` has written, newest first: one article more than the default limit."""
+    return [create_article(author) for _ in range(21)][::-1]
 
+
+def test_list_returns_the_20_newest_articles_by_default(
+    articles: ArticlesClient,
+    user: NewUser,
+    more_than_a_page: list[Article],
+    official_spec: OfficialSpec,
+) -> None:
     listed, count = read_list(articles, official_spec, author=user["username"])
-    assert slugs(listed) == slugs(newest_first[:20])
+
+    assert slugs(listed) == slugs(more_than_a_page[:20])
     assert count == 21
 
-    # Without a filter, the list can also hold articles from other tests.
+
+def test_limit_can_be_higher_than_the_default(
+    articles: ArticlesClient,
+    user: NewUser,
+    more_than_a_page: list[Article],
+    official_spec: OfficialSpec,
+) -> None:
+    listed, count = read_list(articles, official_spec, author=user["username"], limit=21)
+
+    assert slugs(listed) == slugs(more_than_a_page)
+    assert count == 21
+
+
+def test_unfiltered_list_returns_the_newest_articles(
+    articles: ArticlesClient, more_than_a_page: list[Article], official_spec: OfficialSpec
+) -> None:
     listed, count = read_list(articles, official_spec)
+
+    # The list can also hold articles from other tests.
     assert len(listed) == 20
     assert count >= 21
     dates = [datetime.fromisoformat(article["createdAt"]) for article in listed]
     assert dates == sorted(dates, reverse=True)
-    assert dates[0] >= datetime.fromisoformat(newest_first[0]["createdAt"])
+    assert dates[0] >= datetime.fromisoformat(more_than_a_page[0]["createdAt"])
 
 
 def test_pages_cover_every_article_once(

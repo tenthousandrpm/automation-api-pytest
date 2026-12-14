@@ -32,7 +32,7 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 - **Newest first means by `createdAt`.** Editing an article doesn't move it. The spec only says "most recent".
 - **Several filters together list only the articles that match all of them.**
 - **A very large `limit` or `offset` either works or is rejected with 422.** The spec sets no maximum, so either is correct. If it works, a large limit returns every match and a large offset returns an empty page.
-- **An invalid token is rejected with 401 when listing articles.** The spec makes the login optional but also lists 401.
+- **An invalid token is rejected with 401 when listing articles.** The spec makes the login optional but also lists 401. This is stricter than for profiles, where 200 is correct too.
 
 ## Profiles and following
 
