@@ -15,6 +15,14 @@ from framework.official_spec import OfficialSpec
 from framework.settings import Settings
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    # In a parallel run, only the main process clears the old Allure results. Otherwise each
+    # worker would too, and they could get in each other's way.
+    if hasattr(config, "workerinput"):
+        config.option.clean_alluredir = False
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     link_backend_bugs(items)
 

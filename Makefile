@@ -19,8 +19,8 @@ reset: ## Delete the Backend's data and start it again
 	docker compose down --volumes
 	$(MAKE) up
 
-test: ## Run every test
-	uv run pytest
+test: ## Run every test, in parallel
+	uv run pytest -n auto
 
 smoke: ## Run only the smoke tests
 	uv run pytest -m smoke

@@ -6,7 +6,8 @@ import pytest
 
 from framework.backend_bugs import backend_bug
 from framework.clients.articles import ArticlesClient
-from framework.data import NewUser, new_article, unique
+from framework.clients.comments import CommentsClient
+from framework.data import NewUser, new_article, new_comment, unique
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
 
@@ -309,6 +310,8 @@ def test_update_changes_only_the_given_field(
     for response in (updated, read):
         result = response.json()["article"]
         assert content(result) == expected
+        if field != "title":
+            assert result["slug"] == article["slug"]
         assert result["author"] == article["author"]
         assert result["createdAt"] == article["createdAt"]
         assert datetime.fromisoformat(result["updatedAt"]) > original_update
@@ -381,6 +384,33 @@ def test_deleted_article_is_gone(
         assert response.status_code == 404
         official_spec.check(response)
         assert "article" in response.json()["errors"]
+
+
+def test_article_with_comments_and_favorites_can_be_deleted(
+    author: ArticlesClient,
+    articles: ArticlesClient,
+    comments: CommentsClient,
+    log_in_new_user: Callable[[], HttpClient],
+    user: NewUser,
+    article: Article,
+    official_spec: OfficialSpec,
+) -> None:
+    reader = log_in_new_user()
+    CommentsClient(reader).add(article["slug"], new_comment()).raise_for_status()
+    ArticlesClient(reader).favorite(article["slug"]).raise_for_status()
+
+    deleted = author.delete(article["slug"])
+    assert deleted.status_code == 204
+    official_spec.check(deleted)
+
+    for response in (articles.get(article["slug"]), comments.list(article["slug"])):
+        assert response.status_code == 404
+        official_spec.check(response)
+        assert "article" in response.json()["errors"]
+    listed = articles.list(author=user["username"])
+    assert listed.status_code == 200
+    official_spec.check(listed)
+    assert listed.json() == {"articles": [], "articlesCount": 0}
 
 
 # Only the author can change an article
