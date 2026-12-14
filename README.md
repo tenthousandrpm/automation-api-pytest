@@ -7,7 +7,7 @@ Black-box API tests in Python and pytest for a [RealWorld](https://github.com/re
 RealWorld is a blogging API that many projects implement from the same spec. Its own tests mostly check that fields exist and have the right type, so wrong values can pass. This project checks the values and the rules behind them too, and shows how I design API test automation:
 
 - **Independent expectations.** They come from the Official Spec, never from what the Backend happens to do. Where the spec is silent, the expectation is [written down](docs/agreed-behaviours.md).
-- **Real Backend Bugs.** Each one is [logged as an issue](#backend-bugs) and linked from the tests that expose it.
+- **Real Backend Bugs.** Each one is [logged as an issue](#backend-bugs) and, if it can be tested reliably, linked from the tests that expose it.
 - **Independent tests.** Each test creates its own data through the API, so the whole suite runs in parallel.
 - **Generated requests.** [Schemathesis](#generated-requests) looks for problems that nobody thought of.
 
@@ -56,7 +56,7 @@ Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled
 | `make lint`   | Checks lint rules, formatting and types                                  |
 | `make format` | Fixes lint problems and formats the code                                 |
 
-To run the tests for one resource, name its file: `uv run pytest tests/test_users.py`. Add `-n auto` to run them in parallel, with one process per CPU core, as `make test` does.
+To run the tests for one resource, name its file: `uv run pytest tests/test_users.py`. Malformed requests to any resource are in `tests/test_malformed_requests.py`. Add `-n auto` to run them in parallel, with one process per CPU core, as `make test` does.
 
 ## Configuration
 

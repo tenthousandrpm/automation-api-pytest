@@ -1,4 +1,7 @@
-"""Requests that can go wrong in the same way for every resource, found with `make fuzz`."""
+"""Requests that can go wrong in the same way for every resource, found with `make fuzz`.
+
+They name the endpoints directly, because the resource clients only send well-formed requests.
+"""
 
 from typing import Any
 
@@ -12,17 +15,24 @@ from framework.official_spec import OfficialSpec
 
 
 @pytest.fixture
-def logged_in(http: HttpClient, token: str) -> HttpClient:
+def user_http(http: HttpClient, token: str) -> HttpClient:
     """A login for the user who wrote the article at `slug`."""
     return http.with_token(token)
 
 
 @pytest.fixture
-def slug(logged_in: HttpClient) -> str:
+def slug(user_http: HttpClient) -> str:
     """The slug of an existing article."""
-    response = ArticlesClient(logged_in).create(new_article())
+    response = ArticlesClient(user_http).create(new_article())
     response.raise_for_status()
     return str(response.json()["article"]["slug"])
+
+
+def read(http: HttpClient, path: str, name: str) -> dict[str, Any]:
+    """The user or article at `path`, without the token, which can differ in every response."""
+    response = http.request("GET", path)
+    response.raise_for_status()
+    return {key: value for key, value in response.json()[name].items() if key != "token"}
 
 
 @backend_bug(54)
@@ -38,9 +48,9 @@ def slug(logged_in: HttpClient) -> str:
     ],
 )
 def test_body_that_is_not_valid_json_is_rejected(
-    logged_in: HttpClient, slug: str, official_spec: OfficialSpec, method: str, path: str
+    user_http: HttpClient, slug: str, official_spec: OfficialSpec, method: str, path: str
 ) -> None:
-    response = logged_in.request(method, path.format(slug=slug), raw_json='{"user": ')
+    response = user_http.request(method, path.format(slug=slug), raw_json='{"user": ')
 
     assert response.status_code == 422
     official_spec.check(response)
@@ -65,17 +75,21 @@ def test_body_that_is_not_valid_json_is_rejected(
     ],
 )
 def test_update_with_something_other_than_an_object_is_rejected(
-    logged_in: HttpClient,
+    user_http: HttpClient,
     slug: str,
     official_spec: OfficialSpec,
     path: str,
     name: str,
     value: object,
 ) -> None:
-    response = logged_in.request("PUT", path.format(slug=slug), json={name: value})
+    address = path.format(slug=slug)
+    original = read(user_http, address, name)
 
+    response = user_http.request("PUT", address, json={name: value})
     assert response.status_code == 422
     official_spec.check(response)
+
+    assert read(user_http, address, name) == original
 
 
 WITH_NUL = unique("a\0b")
@@ -123,7 +137,7 @@ WITH_NUL = unique("a\0b")
     ],
 )
 def test_text_with_a_nul_character_does_not_break_the_backend(
-    logged_in: HttpClient,
+    user_http: HttpClient,
     slug: str,
     official_spec: OfficialSpec,
     method: str,
@@ -131,8 +145,10 @@ def test_text_with_a_nul_character_does_not_break_the_backend(
     body: Any,
     expected: tuple[int, int],
 ) -> None:
-    response = logged_in.request(method, path.format(slug=slug), json=body)
+    response = user_http.request(method, path.format(slug=slug), json=body)
 
-    # The Official Spec allows any text, so it can be used or rejected.
     assert response.status_code in expected
     official_spec.check(response)
+    if body is not None and response.is_success:
+        [saved] = response.json().values()
+        assert WITH_NUL in saved.values()
