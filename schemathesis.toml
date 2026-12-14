@@ -1,0 +1,27 @@
+# Settings for `make fuzz`. framework/fuzz.py supplies the Official Spec, the URL and the token.
+
+# Report every problem an endpoint has, not only the first.
+continue-on-failure = true
+
+# Only the endpoints that need a login in the Official Spec get the token.
+[auth.openapi.Token]
+api_key = "Token ${FUZZ_TOKEN}"
+
+# Not useful here: it reports every blank or invalid value that the Backend is right to reject,
+# because the Official Spec can't say that a string must not be blank.
+[checks.positive_data_acceptance]
+enabled = false
+
+# Remember nothing between runs, so that a seed always generates the same requests.
+[cache]
+enabled = false
+
+[generation]
+database = "none"
+
+# Show tokens and passwords, so that the printed curl commands work. They belong to throwaway users.
+[output.sanitization]
+enabled = false
+
+[reports.html]
+path = "fuzz-report"
