@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from typing import Any
 
+import httpx
 import pytest
 
 from framework.backend_bugs import backend_bug
@@ -12,14 +13,25 @@ from framework.official_spec import OfficialSpec
 Article = dict[str, Any]
 
 
-def with_favorites(article: Article, *, favorited: bool, count: int) -> Article:
-    """The same article with this flag and count. Tags are sorted, because any order is correct."""
-    return {
-        **article,
-        "tagList": sorted(article["tagList"]),
-        "favorited": favorited,
-        "favoritesCount": count,
-    }
+def assert_shows(
+    response: httpx.Response,
+    article: Article,
+    official_spec: OfficialSpec,
+    *,
+    favorited: bool,
+    count: int,
+) -> None:
+    """Fail unless the response has this flag and count, and the article is otherwise unchanged."""
+    assert response.status_code == 200
+    official_spec.check(response)
+    result = response.json()["article"]
+    assert result["favorited"] is favorited
+    assert result["favoritesCount"] == count
+    expected = {**article, "favorited": favorited, "favoritesCount": count}
+    # Tags are sorted, because any order is correct.
+    for shown in (result, expected):
+        shown["tagList"] = sorted(shown["tagList"])
+    assert result == expected
 
 
 def assert_favorites(
@@ -30,16 +42,9 @@ def assert_favorites(
     favorited: bool,
     count: int,
 ) -> None:
-    """Fail unless `reader` sees this flag and count, and the article is otherwise unchanged."""
+    """Fail unless `reader` gets this flag and count, and the article is otherwise unchanged."""
     response = reader.get(article["slug"])
-    assert response.status_code == 200
-    official_spec.check(response)
-    result = response.json()["article"]
-    assert result["favorited"] is favorited
-    assert result["favoritesCount"] == count
-    assert with_favorites(result, favorited=favorited, count=count) == with_favorites(
-        article, favorited=favorited, count=count
-    )
+    assert_shows(response, article, official_spec, favorited=favorited, count=count)
 
 
 def create_article(writer: ArticlesClient) -> Article:
@@ -87,19 +92,11 @@ def test_article_can_be_favorited_and_unfavorited(
     client: ArticlesClient = request.getfixturevalue(favoriter)
 
     favorited = client.favorite(article["slug"])
-    assert favorited.status_code == 200
-    official_spec.check(favorited)
-    result = favorited.json()["article"]
-    assert result["favorited"] is True
-    assert result["favoritesCount"] == 1
+    assert_shows(favorited, article, official_spec, favorited=True, count=1)
     assert_favorites(client, article, official_spec, favorited=True, count=1)
 
     unfavorited = client.unfavorite(article["slug"])
-    assert unfavorited.status_code == 200
-    official_spec.check(unfavorited)
-    result = unfavorited.json()["article"]
-    assert result["favorited"] is False
-    assert result["favoritesCount"] == 0
+    assert_shows(unfavorited, article, official_spec, favorited=False, count=0)
     assert_favorites(client, article, official_spec, favorited=False, count=0)
 
 
@@ -119,19 +116,14 @@ def test_flag_is_per_user_and_count_is_shared(
         assert_favorites(client, article, official_spec, favorited=False, count=1)
 
     second = other_reader.favorite(slug)
-    assert second.status_code == 200
-    official_spec.check(second)
-    assert second.json()["article"]["favoritesCount"] == 2
+    assert_shows(second, article, official_spec, favorited=True, count=2)
     for client in (reader, other_reader):
         assert_favorites(client, article, official_spec, favorited=True, count=2)
     for client in (author, articles):
         assert_favorites(client, article, official_spec, favorited=False, count=2)
 
     removed = reader.unfavorite(slug)
-    assert removed.status_code == 200
-    official_spec.check(removed)
-    assert removed.json()["article"]["favorited"] is False
-    assert removed.json()["article"]["favoritesCount"] == 1
+    assert_shows(removed, article, official_spec, favorited=False, count=1)
     assert_favorites(other_reader, article, official_spec, favorited=True, count=1)
     for client in (reader, author, articles):
         assert_favorites(client, article, official_spec, favorited=False, count=1)
@@ -160,8 +152,7 @@ def test_article_can_be_favorited_again_after_unfavoriting(
 
     response = reader.favorite(article["slug"])
 
-    assert response.status_code == 200
-    official_spec.check(response)
+    assert_shows(response, article, official_spec, favorited=True, count=1)
     assert_favorites(reader, article, official_spec, favorited=True, count=1)
 
 
