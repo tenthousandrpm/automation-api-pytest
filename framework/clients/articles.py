@@ -27,3 +27,6 @@ class ArticlesClient:
 
     def favorite(self, slug: str) -> httpx.Response:
         return self._http.request("POST", f"/articles/{slug}/favorite")
+
+    def unfavorite(self, slug: str) -> httpx.Response:
+        return self._http.request("DELETE", f"/articles/{slug}/favorite")
