@@ -2,6 +2,7 @@
 .venv/
 allure-report/
 allure-results/
+fuzz-report/
 __pycache__/
 .mypy_cache/
 .pytest_cache/

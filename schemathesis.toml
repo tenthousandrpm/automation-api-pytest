@@ -1,0 +1,27 @@
+# Settings for `make fuzz`. framework/fuzz.py supplies the Official Spec and the URL.
+
+# Logs in to the endpoints that need it.
+hooks = "framework/fuzz.py"
+
+# Report every problem an endpoint has, not only the first.
+continue-on-failure = true
+
+# Not useful here: it reports every blank or invalid value that the Agreed Behaviours reject,
+# because the Official Spec only says that the value is a string.
+[checks.positive_data_acceptance]
+enabled = false
+
+# Remember nothing between runs, so that a seed always generates the same requests.
+[cache]
+enabled = false
+
+[generation]
+database = "none"
+
+# Show tokens and passwords, so that the printed curl commands are complete. They belong to
+# throwaway users.
+[output.sanitization]
+enabled = false
+
+[reports.html]
+path = "fuzz-report"

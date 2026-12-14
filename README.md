@@ -28,6 +28,7 @@ Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled
 | `make reset`  | Deletes the Backend's data and starts it again                           |
 | `make test`   | Runs every test                                                          |
 | `make smoke`  | Runs only the smoke tests                                                |
+| `make fuzz`   | Sends the Backend requests generated from the Official Spec              |
 | `make report` | Creates a report of the last test run and opens it                       |
 | `make lint`   | Checks lint rules, formatting and types                                  |
 | `make format` | Fixes lint problems and formats the code                                 |
@@ -89,6 +90,21 @@ def test_update_rejects_no_fields(...) -> None:
 
 The test is then expected to fail. Once the bug is fixed, the run fails until the mark is removed. For a single parametrized case, use `pytest.param(..., marks=backend_bug(23))`.
 
+## Generated requests
+
+`make fuzz` uses [Schemathesis](https://schemathesis.readthedocs.io/) to send the Backend unusual requests that it generates from the Official Spec, and checks each response against the spec. It registers a new user and logs in as them wherever the spec requires a login. A run takes about two minutes and leaves odd data behind, which `make reset` deletes.
+
+Each failure is printed with the `curl` commands that reproduce it. The same output is in `fuzz-report/index.html`. The Backend's tokens expire after five minutes, so to use a command later, or from a CI run, log in and replace its token. Every run generates different requests and prints its seed at the end. To repeat a run, for example one from CI, start from an empty Backend and pass its seed:
+
+```bash
+make reset
+make fuzz SEED=123
+```
+
+The run fails as long as it finds Backend Bugs. Compare the failures with the [logged Backend Bugs](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and the [Agreed Behaviours](docs/agreed-behaviours.md), and log new Backend Bugs the same way. One kind can be a false alarm: "Created resource not found" also appears when an update gave the article a new slug, which is allowed.
+
+Settings are in `schemathesis.toml`.
+
 ## Reports
 
 After any test run, `make report` creates an [Allure](https://allurereport.org/) report of that run and opens it in your browser. Allure runs in Docker and is downloaded each time, so this needs an internet connection.
@@ -108,6 +124,8 @@ The report is there even when tests fail. GitHub deletes it after 90 days.
 ## Continuous integration
 
 Every pull request and every push to `main` runs `make lint` and `make test` on GitHub Actions, against a fresh Backend. Each test run uploads [its report](#reports). If the tests fail, the Backend's logs are also in the "Show Backend logs" step of the run.
+
+A separate job runs `make fuzz` and uploads its output as `fuzz-report`. It doesn't block pull requests: if it fails, the workflow still passes.
 
 ## Further reading
 

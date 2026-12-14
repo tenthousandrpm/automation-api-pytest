@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down reset test smoke report report-file lint format
+.PHONY: help setup up down reset test smoke fuzz report report-file lint format
 
 help: ## Show the available commands
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -24,6 +24,9 @@ test: ## Run every test
 
 smoke: ## Run only the smoke tests
 	uv run pytest -m smoke
+
+fuzz: ## Send the Backend requests generated from the Official Spec
+	uv run python -m framework.fuzz $(if $(SEED),--seed $(SEED))
 
 report: report-file ## Create a report of the last test run and open it
 	uv run python -m webbrowser "file://$(CURDIR)/allure-report/index.html"
