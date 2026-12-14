@@ -92,16 +92,16 @@ The test is then expected to fail. Once the bug is fixed, the run fails until th
 
 ## Generated requests
 
-`make fuzz` uses [Schemathesis](https://schemathesis.readthedocs.io/) to send the Backend unusual requests that it generates from the Official Spec, and checks each response against the spec. It registers a new user first and logs in as them wherever the spec requires a login. A run takes about two minutes and leaves odd data behind, which `make reset` deletes.
+`make fuzz` uses [Schemathesis](https://schemathesis.readthedocs.io/) to send the Backend unusual requests that it generates from the Official Spec, and checks each response against the spec. It registers a new user and logs in as them wherever the spec requires a login. A run takes about two minutes and leaves odd data behind, which `make reset` deletes.
 
-Each failure is printed with the `curl` commands that reproduce it. The same output is in `fuzz-report/index.html`. Every run generates different requests and prints its seed at the end. To repeat a run, for example one from CI, start from an empty Backend and pass its seed:
+Each failure is printed with the `curl` commands that reproduce it. The same output is in `fuzz-report/index.html`. The Backend's tokens expire after five minutes, so to use a command later, or from a CI run, log in and replace its token. Every run generates different requests and prints its seed at the end. To repeat a run, for example one from CI, start from an empty Backend and pass its seed:
 
 ```bash
 make reset
 make fuzz SEED=123
 ```
 
-The run fails as long as the Backend has bugs it can find. Compare the failures with the [logged Backend Bugs](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and the [Agreed Behaviours](docs/agreed-behaviours.md), and log new bugs the same way. One kind can be a false alarm: "Created resource not found" also appears when an update gave the article a new slug, which is allowed.
+The run fails as long as it finds Backend Bugs. Compare the failures with the [logged Backend Bugs](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and the [Agreed Behaviours](docs/agreed-behaviours.md), and log new Backend Bugs the same way. One kind can be a false alarm: "Created resource not found" also appears when an update gave the article a new slug, which is allowed.
 
 Settings are in `schemathesis.toml`.
 

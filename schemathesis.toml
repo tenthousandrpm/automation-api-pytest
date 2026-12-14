@@ -1,14 +1,13 @@
-# Settings for `make fuzz`. framework/fuzz.py supplies the Official Spec, the URL and the token.
+# Settings for `make fuzz`. framework/fuzz.py supplies the Official Spec and the URL.
+
+# Logs in to the endpoints that need it.
+hooks = "framework/fuzz.py"
 
 # Report every problem an endpoint has, not only the first.
 continue-on-failure = true
 
-# Only the endpoints that need a login in the Official Spec get the token.
-[auth.openapi.Token]
-api_key = "Token ${FUZZ_TOKEN}"
-
-# Not useful here: it reports every blank or invalid value that the Backend is right to reject,
-# because the Official Spec can't say that a string must not be blank.
+# Not useful here: it reports every blank or invalid value that the Agreed Behaviours reject,
+# because the Official Spec only says that the value is a string.
 [checks.positive_data_acceptance]
 enabled = false
 
@@ -19,7 +18,8 @@ enabled = false
 [generation]
 database = "none"
 
-# Show tokens and passwords, so that the printed curl commands work. They belong to throwaway users.
+# Show tokens and passwords, so that the printed curl commands are complete. They belong to
+# throwaway users.
 [output.sanitization]
 enabled = false
 
