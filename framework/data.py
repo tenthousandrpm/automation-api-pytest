@@ -18,6 +18,10 @@ class NewArticle(TypedDict):
     tagList: list[str]
 
 
+class NewComment(TypedDict):
+    body: str
+
+
 def unique(prefix: str) -> str:
     return f"{prefix}-{uuid4().hex[:12]}"
 
@@ -55,3 +59,7 @@ def new_article(*, title: str | None = None) -> NewArticle:
         "body": "You have to believe",
         "tagList": [unique("dragons"), unique("training")],
     }
+
+
+def new_comment() -> NewComment:
+    return {"body": unique("His name was my name too")}

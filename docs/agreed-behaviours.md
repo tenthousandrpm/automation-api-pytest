@@ -34,6 +34,15 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 - **A very large `limit` or `offset` either works or is rejected with 422.** The spec sets no maximum, so either is correct. If it works, a large limit returns every match and a large offset returns an empty page.
 - **An invalid token is rejected with 401 when listing articles.** The spec makes the login optional but also lists 401. This is stricter than for profiles, where 200 is correct too.
 
+## Comments
+
+- **A comment can be deleted by its author and by the article's author.** Anyone else is rejected with 403. The spec lists 403 without saying who gets it.
+- **Comments are listed newest first.** This means by `createdAt`, as for articles.
+- **A comment made only of whitespace is blank.** It is rejected with 422, like an empty one.
+- **A comment can only be deleted through its own article.** With another article's slug, the response is 404 with `comment` as a key in `errors`, and the comment is kept.
+- **A comment id that isn't an integer is rejected with 404 or 422.** The spec lists both, so either is correct and the error doesn't have to name a particular key.
+- **An invalid token is rejected with 401 when listing comments.** The spec makes the login optional but also lists 401. This matches listing articles.
+
 ## Profiles and following
 
 - **Following someone again, or unfollowing someone you don't follow, succeeds with 200 and changes nothing.** The response shows the profile as usual.

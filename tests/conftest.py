@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from framework.clients.articles import ArticlesClient
+from framework.clients.comments import CommentsClient
 from framework.clients.profiles import ProfilesClient
 from framework.clients.tags import TagsClient
 from framework.clients.users import UsersClient
@@ -44,6 +45,11 @@ def users(http: HttpClient) -> UsersClient:
 @pytest.fixture
 def articles(http: HttpClient) -> ArticlesClient:
     return ArticlesClient(http)
+
+
+@pytest.fixture
+def comments(http: HttpClient) -> CommentsClient:
+    return CommentsClient(http)
 
 
 @pytest.fixture
