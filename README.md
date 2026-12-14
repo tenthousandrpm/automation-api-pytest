@@ -28,6 +28,7 @@ Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled
 | `make reset`  | Deletes the Backend's data and starts it again                           |
 | `make test`   | Runs every test                                                          |
 | `make smoke`  | Runs only the smoke tests                                                |
+| `make report` | Creates a report of the last test run and opens it                       |
 | `make lint`   | Checks lint rules, formatting and types                                  |
 | `make format` | Fixes lint problems and formats the code                                 |
 
@@ -48,7 +49,7 @@ The defaults need no configuration. To change them, copy `.env.example` to `.env
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
 | Tests               | `tests/`                     | Say what is done and what is expected, directly or by calling the Official Spec check |
 | Resource clients    | `framework/clients/`         | Know the endpoints of one resource. They return the raw response and never judge it   |
-| Shared HTTP client  | `framework/http_client.py`   | Adds the base URL and the login token to every request                                |
+| Shared HTTP client  | `framework/http_client.py`   | Adds the base URL and the login token, and records each request and response          |
 | Official Spec check | `framework/official_spec.py` | Checks a response against the Official Spec, when a test asks it to                   |
 
 Fixtures in `tests/conftest.py` connect the layers, and the functions in `framework/data.py` create test data with unique names. To act as a logged-in user, give a resource client `http.with_token(token)`.
@@ -88,9 +89,25 @@ def test_update_rejects_no_fields(...) -> None:
 
 The test is then expected to fail. Once the bug is fixed, the run fails until the mark is removed. For a single parametrized case, use `pytest.param(..., marks=backend_bug(23))`.
 
+## Reports
+
+After any test run, `make report` creates an [Allure](https://allurereport.org/) report of that run and opens it in your browser. Allure runs in Docker, and the first use downloads it.
+
+Open a test to see its result and every request and response in full, with headers and bodies. Requests made by fixtures, such as registering a user, are under the test's setup. An expected failure is shown as skipped, with a link to its Backend Bug.
+
+Nothing is hidden, including passwords and tokens, because they belong to throwaway users. Don't use personal credentials in tests.
+
+To open the report of a CI run:
+
+1. Open the run from the [Checks workflow](https://github.com/tenthousandrpm/automation-api-pytest/actions/workflows/checks.yml) or from the pull request's checks. You need to be logged in to GitHub.
+2. Under "Artifacts", download `allure-report`.
+3. Unzip it and open `index.html` in your browser.
+
+The report is there even when tests fail. GitHub deletes it after 90 days.
+
 ## Continuous integration
 
-Every pull request and every push to `main` runs `make lint` and `make test` on GitHub Actions, against a fresh Backend. If the tests fail, the Backend's logs are in the "Show Backend logs" step of the run.
+Every pull request and every push to `main` runs `make lint` and `make test` on GitHub Actions, against a fresh Backend. Each test run uploads [its report](#reports). If the tests fail, the Backend's logs are also in the "Show Backend logs" step of the run.
 
 ## Further reading
 
