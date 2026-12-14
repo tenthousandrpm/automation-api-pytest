@@ -4,6 +4,29 @@
 
 Black-box API tests in Python and pytest for a [RealWorld](https://github.com/realworld-apps/realworld) Backend. The tests talk to the Backend only over HTTP, and the RealWorld project's Official Spec decides what is correct.
 
+RealWorld is a blogging API that many projects implement from the same spec. Its own tests mostly check that fields exist and have the right type, so wrong values can pass. This project checks the values and the rules behind them too, and shows how I design API test automation:
+
+- **Independent expectations.** They come from the Official Spec, never from what the Backend happens to do. Where the spec is silent, the expectation is [written down](docs/agreed-behaviours.md).
+- **Real Backend Bugs.** Each one is [logged as an issue](#backend-bugs) and linked from the tests that expose it.
+- **Independent tests.** Each test creates its own data through the API, so the whole suite runs in parallel.
+- **Generated requests.** [Schemathesis](#generated-requests) looks for problems that nobody thought of.
+
+## What it tests
+
+Every endpoint in the Official Spec has tests for success and, where they apply, for errors and permissions:
+
+| Resource               | Examples of what is checked                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| Users                  | Registration, login, partial updates, taken names and emails, invalid tokens             |
+| Profiles               | Following changes only what the follower sees, repeated follows, following yourself      |
+| Articles               | Creating, editing and deleting, only by the author. Blank, invalid and very long values |
+| Article lists and feed | Filters, order, page boundaries, and what each user sees                                 |
+| Comments               | Order, and who may delete a comment                                                      |
+| Favorites              | The flag is per user and the count is shared, repeated favorites                         |
+| Tags                   | Tags from new and edited articles are listed once                                        |
+
+[Coverage](docs/coverage.md) lists every endpoint, and explains the differences from the RealWorld project's own tests.
+
 ## Getting started
 
 You need Git, Make, [uv](https://docs.astral.sh/uv/) and Docker with Docker Compose.
@@ -26,14 +49,14 @@ Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled
 | `make up`     | Starts the Backend and waits until it is ready                           |
 | `make down`   | Stops the Backend and keeps its data                                     |
 | `make reset`  | Deletes the Backend's data and starts it again                           |
-| `make test`   | Runs every test                                                          |
+| `make test`   | Runs every test, in parallel                                             |
 | `make smoke`  | Runs only the smoke tests                                                |
 | `make fuzz`   | Sends the Backend requests generated from the Official Spec              |
 | `make report` | Creates a report of the last test run and opens it                       |
 | `make lint`   | Checks lint rules, formatting and types                                  |
 | `make format` | Fixes lint problems and formats the code                                 |
 
-To run the tests for one resource, name its file: `uv run pytest tests/test_users.py`.
+To run the tests for one resource, name its file: `uv run pytest tests/test_users.py`. Add `-n auto` to run them in parallel, with one process per CPU core, as `make test` does.
 
 ## Configuration
 
@@ -80,6 +103,16 @@ GET http://localhost:8001/api/articles/my-article/comments returned a 200 respon
 `$` is the whole response body. Fields the spec doesn't mention are allowed. The check accepts any status code the spec lists for the endpoint, and it can't tell whether values are right, so also assert the status code and the values that matter.
 
 ## Backend Bugs
+
+The suite has found [these Backend Bugs](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug). For example:
+
+- [A comment can be deleted through a different article](https://github.com/tenthousandrpm/automation-api-pytest/issues/41)
+- [Listing articles never shows the reader's own favorites and follows](https://github.com/tenthousandrpm/automation-api-pytest/issues/48)
+- [Updating a user to a taken username or email returns a 500](https://github.com/tenthousandrpm/automation-api-pytest/issues/20)
+- [Registering a taken email in a different case is accepted](https://github.com/tenthousandrpm/automation-api-pytest/issues/24)
+- [Text with a NUL character returns a 500](https://github.com/tenthousandrpm/automation-api-pytest/issues/53), found by generated requests
+
+They are logged, not fixed, because the Backend is only the target here.
 
 When a test exposes a Backend Bug, log it as an issue labelled [`backend-bug`](https://github.com/tenthousandrpm/automation-api-pytest/issues?q=label%3Abackend-bug) and mark the test with the issue number, using `backend_bug` from `framework/backend_bugs.py`:
 
@@ -130,5 +163,8 @@ A separate job runs `make fuzz` and uploads its output as `fuzz-report`. It does
 ## Further reading
 
 - [Glossary](GLOSSARY.md): what Backend, Official Spec, Agreed Behaviour and Backend Bug mean
+- [Coverage](docs/coverage.md): what is tested for each endpoint, and what isn't
 - [Agreed Behaviours](docs/agreed-behaviours.md): what we expect where the Official Spec is silent or ambiguous
-- [Decision records](docs/adr/): why the project is built this way
+- Decision records: why the project is built this way
+  - [Test over HTTP only, with the Official Spec as the judge](docs/adr/0001-official-spec-is-the-oracle.md)
+  - [Check response shapes against the spec, not hand-written models](docs/adr/0002-validate-responses-against-the-spec.md)

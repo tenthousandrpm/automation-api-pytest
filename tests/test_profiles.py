@@ -89,6 +89,17 @@ def test_profile_can_be_viewed_by_anyone(
     assert response.json()["profile"].items() >= celeb.items()
 
 
+def test_new_user_has_an_empty_profile(
+    profiles: ProfilesClient, user: NewUser, official_spec: OfficialSpec
+) -> None:
+    response = profiles.get(user["username"])
+
+    assert response.status_code == 200
+    official_spec.check(response)
+    expected = {"username": user["username"], "bio": None, "image": None, "following": False}
+    assert response.json()["profile"].items() >= expected.items()
+
+
 def test_viewing_with_invalid_token_shows_the_public_profile_or_is_rejected(
     follower: ProfilesClient,
     profiles: ProfilesClient,

@@ -18,25 +18,23 @@ def test_new_user_can_register_and_log_in(
     http: HttpClient, users: UsersClient, official_spec: OfficialSpec
 ) -> None:
     user = new_user()
+    expected = {"username": user["username"], "email": user["email"], "bio": None, "image": None}
 
     registered = users.register(user)
     assert registered.status_code == 201
     official_spec.check(registered)
-    assert registered.json()["user"]["username"] == user["username"]
-    assert registered.json()["user"]["email"] == user["email"]
+    assert registered.json()["user"].items() >= expected.items()
 
     logged_in = users.login(credentials(user))
     assert logged_in.status_code == 200
     official_spec.check(logged_in)
-    assert logged_in.json()["user"]["username"] == user["username"]
-    assert logged_in.json()["user"]["email"] == user["email"]
+    assert logged_in.json()["user"].items() >= expected.items()
 
     for response in (registered, logged_in):
         current = UsersClient(http.with_token(response.json()["user"]["token"])).get_current()
         assert current.status_code == 200
         official_spec.check(current)
-        assert current.json()["user"]["username"] == user["username"]
-        assert current.json()["user"]["email"] == user["email"]
+        assert current.json()["user"].items() >= expected.items()
 
 
 # Registration
@@ -193,6 +191,37 @@ def test_update_changes_only_the_given_field(
     assert current.status_code == 200
     official_spec.check(current)
     assert current.json()["user"].items() >= expected.items()
+
+
+def test_login_works_after_changing_username_and_email(
+    http: HttpClient,
+    users: UsersClient,
+    logged_in: UsersClient,
+    user: NewUser,
+    official_spec: OfficialSpec,
+) -> None:
+    renamed = new_user()
+    expected = {"username": renamed["username"], "email": renamed["email"]}
+
+    updated = logged_in.update_current(expected)
+    assert updated.status_code == 200
+    official_spec.check(updated)
+    assert updated.json()["user"].items() >= expected.items()
+
+    # The token in the response belongs to the renamed user.
+    current = UsersClient(http.with_token(updated.json()["user"]["token"])).get_current()
+    assert current.status_code == 200
+    official_spec.check(current)
+    assert current.json()["user"].items() >= expected.items()
+
+    with_new = users.login({"email": renamed["email"], "password": user["password"]})
+    assert with_new.status_code == 200
+    official_spec.check(with_new)
+    assert with_new.json()["user"].items() >= expected.items()
+
+    with_old = users.login(credentials(user))
+    assert with_old.status_code == 401
+    official_spec.check(with_old)
 
 
 @pytest.mark.parametrize("field", ["bio", "image"])

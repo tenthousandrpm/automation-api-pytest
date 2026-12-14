@@ -20,10 +20,20 @@ class HttpClient:
         return HttpClient(self._connection, token)
 
     def request(
-        self, method: str, path: str, *, json: Any = None, params: Any = None
+        self,
+        method: str,
+        path: str,
+        *,
+        json: Any = None,
+        raw_json: str | None = None,
+        params: Any = None,
     ) -> httpx.Response:
+        """Send a request. `raw_json` is sent as it is, so it can be JSON that isn't valid."""
+        headers = dict(self._headers)
+        if raw_json is not None:
+            headers["Content-Type"] = "application/json"
         request = self._connection.build_request(
-            method, path, json=json, params=params, headers=self._headers
+            method, path, json=json, content=raw_json, params=params, headers=headers
         )
         endpoint = f"{method} {request.url.raw_path.decode()}"
         # Attached before sending, so that it is in the report even if no response arrives.
