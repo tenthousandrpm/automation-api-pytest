@@ -16,6 +16,10 @@ class ArticlesClient:
         """List articles, with any filters, `limit` and `offset` as keyword arguments."""
         return self._http.request("GET", "/articles", params=query)
 
+    def feed(self, **query: object) -> httpx.Response:
+        """List articles by followed authors, with `limit` and `offset` as keyword arguments."""
+        return self._http.request("GET", "/articles/feed", params=query)
+
     def get(self, slug: str) -> httpx.Response:
         return self._http.request("GET", f"/articles/{slug}")
 
