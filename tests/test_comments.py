@@ -226,7 +226,7 @@ def test_comment_cannot_be_deleted_by_anyone_else(
     assert_lists(comments, slug, [comment], official_spec)
 
 
-def test_article_author_cannot_delete_their_comment_on_another_users_article(
+def test_commenter_cannot_delete_the_article_authors_comment(
     commenter: CommentsClient,
     comments: CommentsClient,
     article_author: CommentsClient,
