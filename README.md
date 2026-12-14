@@ -91,7 +91,7 @@ The test is then expected to fail. Once the bug is fixed, the run fails until th
 
 ## Reports
 
-After any test run, `make report` creates an [Allure](https://allurereport.org/) report of that run and opens it in your browser. Allure runs in Docker, and the first use downloads it.
+After any test run, `make report` creates an [Allure](https://allurereport.org/) report of that run and opens it in your browser. Allure runs in Docker and is downloaded each time, so this needs an internet connection.
 
 Open a test to see its result and every request and response in full, with headers and bodies. Requests made by fixtures, such as registering a user, are under the test's setup. An expected failure is shown as skipped, with a link to its Backend Bug.
 
