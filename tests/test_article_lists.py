@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 import httpx
 import pytest
@@ -37,6 +37,25 @@ def _read(response: httpx.Response, official_spec: OfficialSpec) -> tuple[list[A
 
 def slugs(articles: list[Article]) -> list[str]:
     return [article["slug"] for article in articles]
+
+
+def assert_lists(listed: list[Article], created: list[Article], *, following: bool) -> None:
+    """Fail unless these articles are listed in this order, with the values they were created with.
+
+    `following` is whether the reader follows the authors.
+    """
+    # The Official Spec doesn't include the body in lists.
+    expected = [
+        {
+            **{name: value for name, value in article.items() if name != "body"},
+            "author": {**article["author"], "following": following},
+            # Tags are sorted, because any order is correct.
+            "tagList": sorted(article["tagList"]),
+        }
+        for article in created
+    ]
+    actual = [{**article, "tagList": sorted(article["tagList"])} for article in listed]
+    assert [{name: article[name] for name in expected[0]} for article in actual] == expected
 
 
 def create_article(writer: ArticlesClient, *tags: str) -> Article:
@@ -106,12 +125,7 @@ def test_author_filter_lists_only_their_articles(
 
     listed, count = read_list(articles, official_spec, author=user["username"])
 
-    # The Official Spec leaves the body out of lists.
-    expected = [
-        {name: value for name, value in article.items() if name != "body"}
-        for article in three_articles
-    ]
-    assert [{name: article[name] for name in expected[0]} for article in listed] == expected
+    assert_lists(listed, three_articles, following=False)
     assert count == 3
 
 
@@ -223,6 +237,19 @@ def test_editing_an_article_does_not_move_it(
 
 # Pagination
 
+# `limit` and `offset`, and the positions of the articles they select from a list of three.
+PAGES_OF_THREE = [
+    pytest.param({"limit": 1}, [0], id="smallest-limit"),
+    pytest.param({"limit": 3}, [0, 1, 2], id="limit-equal-to-total"),
+    pytest.param({"limit": 4}, [0, 1, 2], id="limit-above-total"),
+    pytest.param({"offset": 0}, [0, 1, 2], id="smallest-offset"),
+    pytest.param({"offset": 2}, [2], id="offset-of-last-article"),
+    pytest.param({"offset": 3}, [], id="offset-equal-to-total"),
+    pytest.param({"offset": 4}, [], id="offset-above-total"),
+    pytest.param({"limit": 2, "offset": 0}, [0, 1], id="first-page"),
+    pytest.param({"limit": 2, "offset": 2}, [2], id="second-page"),
+]
+
 
 @pytest.fixture
 def more_than_a_page(author: ArticlesClient) -> list[Article]:
@@ -283,18 +310,7 @@ def test_pages_cover_every_article_once(
     assert first_count == second_count == 3
 
 
-@pytest.mark.parametrize(
-    ("page", "expected"),
-    [
-        pytest.param({"limit": 1}, [0], id="smallest-limit"),
-        pytest.param({"limit": 3}, [0, 1, 2], id="limit-equal-to-total"),
-        pytest.param({"limit": 4}, [0, 1, 2], id="limit-above-total"),
-        pytest.param({"offset": 0}, [0, 1, 2], id="smallest-offset"),
-        pytest.param({"offset": 2}, [2], id="offset-of-last-article"),
-        pytest.param({"offset": 3}, [], id="offset-equal-to-total"),
-        pytest.param({"offset": 4}, [], id="offset-above-total"),
-    ],
-)
+@pytest.mark.parametrize(("page", "expected"), PAGES_OF_THREE)
 def test_limit_and_offset_select_the_page(
     articles: ArticlesClient,
     user: NewUser,
@@ -333,6 +349,20 @@ def test_list_rejects_invalid_limit_or_offset(
     assert name in response.json()["errors"]
 
 
+def assert_works_or_is_rejected(
+    response: httpx.Response, name: str, matches: list[Article], official_spec: OfficialSpec
+) -> None:
+    """Fail unless a very large `limit` or `offset` was applied correctly or rejected by name."""
+    assert response.status_code in (200, 422)
+    official_spec.check(response)
+    if response.status_code == 200:
+        expected = matches if name == "limit" else []
+        assert slugs(response.json()["articles"]) == slugs(expected)
+        assert response.json()["articlesCount"] == len(matches)
+    else:
+        assert name in response.json()["errors"]
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -351,14 +381,7 @@ def test_very_large_limit_or_offset_works_or_is_rejected(
 ) -> None:
     response = articles.list(author=user["username"], **{name: value})
 
-    assert response.status_code in (200, 422)
-    official_spec.check(response)
-    if response.status_code == 200:
-        expected = three_articles if name == "limit" else []
-        assert slugs(response.json()["articles"]) == slugs(expected)
-        assert response.json()["articlesCount"] == 3
-    else:
-        assert name in response.json()["errors"]
+    assert_works_or_is_rejected(response, name, three_articles, official_spec)
 
 
 # Login
@@ -387,7 +410,7 @@ def test_feed_lists_only_articles_by_followed_authors(
 ) -> None:
     stranger = ArticlesClient(log_in_new_user())
     # The authors take turns, so that newest first differs from sorting by author.
-    first = create_article(author)
+    first = create_article(author, unique("dragons"), unique("training"))
     second = create_article(other_author)
     create_article(stranger)
     create_article(follower)  # the reader's own article
@@ -396,18 +419,7 @@ def test_feed_lists_only_articles_by_followed_authors(
 
     listed, count = read_feed(follower, official_spec)
 
-    # The Official Spec leaves the body out of lists.
-    expected = [
-        {
-            **{name: value for name, value in article.items() if name != "body"},
-            "author": {**article["author"], "following": True},
-        }
-        for article in (third, second, first)
-    ]
-    # Tags are sorted, because any order is correct.
-    for article in listed + expected:
-        article["tagList"] = sorted(article["tagList"])
-    assert [{name: article[name] for name in expected[0]} for article in listed] == expected
+    assert_lists(listed, [third, second, first], following=True)
     assert count == 3
 
 
@@ -507,20 +519,7 @@ def test_feed_limit_can_be_higher_than_the_default(
     assert count == 21
 
 
-@pytest.mark.parametrize(
-    ("page", "expected"),
-    [
-        pytest.param({"limit": 1}, [0], id="smallest-limit"),
-        pytest.param({"limit": 3}, [0, 1, 2], id="limit-equal-to-total"),
-        pytest.param({"limit": 4}, [0, 1, 2], id="limit-above-total"),
-        pytest.param({"offset": 0}, [0, 1, 2], id="smallest-offset"),
-        pytest.param({"offset": 2}, [2], id="offset-of-last-article"),
-        pytest.param({"offset": 3}, [], id="offset-equal-to-total"),
-        pytest.param({"offset": 4}, [], id="offset-above-total"),
-        pytest.param({"limit": 2, "offset": 0}, [0, 1], id="first-page"),
-        pytest.param({"limit": 2, "offset": 2}, [2], id="second-page"),
-    ],
-)
+@pytest.mark.parametrize(("page", "expected"), PAGES_OF_THREE)
 def test_limit_and_offset_select_the_page_of_the_feed(
     follower: ArticlesClient,
     three_articles: list[Article],
@@ -575,14 +574,7 @@ def test_very_large_feed_limit_or_offset_works_or_is_rejected(
 ) -> None:
     response = follower.feed(**{name: value})
 
-    assert response.status_code in (200, 422)
-    official_spec.check(response)
-    if response.status_code == 200:
-        expected = three_articles if name == "limit" else []
-        assert slugs(response.json()["articles"]) == slugs(expected)
-        assert response.json()["articlesCount"] == 3
-    else:
-        assert name in response.json()["errors"]
+    assert_works_or_is_rejected(response, name, three_articles, official_spec)
 
 
 # Feed login
@@ -607,13 +599,21 @@ def test_feed_rejects_invalid_token(
 # What each user sees
 
 
-def state(listed: list[Article]) -> dict[str, tuple[bool, int, bool]]:
-    """For each slug: `favorited`, `favoritesCount` and whether the author is followed."""
+class Shown(NamedTuple):
+    """The values of a listed article that depend on favorites and follows."""
+
+    favorited: bool
+    favorites_count: int
+    following: bool
+
+
+def shown(listed: list[Article]) -> dict[str, Shown]:
+    """What a list shows for each slug."""
     return {
-        article["slug"]: (
-            article["favorited"],
-            article["favoritesCount"],
-            article["author"]["following"],
+        article["slug"]: Shown(
+            favorited=article["favorited"],
+            favorites_count=article["favoritesCount"],
+            following=article["author"]["following"],
         )
         for article in listed
     }
@@ -638,26 +638,42 @@ def mixed_articles(
 
 
 @backend_bug(48)
+@pytest.mark.parametrize(
+    ("viewer", "expected"),
+    [
+        pytest.param(
+            "follower",
+            [
+                Shown(favorited=True, favorites_count=1, following=True),
+                Shown(favorited=False, favorites_count=0, following=True),
+                Shown(favorited=True, favorites_count=2, following=False),
+            ],
+            id="follower",
+        ),
+        pytest.param(
+            "author",
+            [
+                Shown(favorited=False, favorites_count=1, following=False),
+                Shown(favorited=False, favorites_count=0, following=False),
+                Shown(favorited=True, favorites_count=2, following=False),
+            ],
+            id="author",
+        ),
+    ],
+)
 def test_list_shows_each_user_their_own_favorites_and_follows(
-    author: ArticlesClient,
-    follower: ArticlesClient,
+    request: pytest.FixtureRequest,
     mixed_articles: tuple[str, list[str]],
     official_spec: OfficialSpec,
+    viewer: str,
+    expected: list[Shown],
 ) -> None:
-    tag, (first, second, third) = mixed_articles
+    tag, created = mixed_articles
+    client: ArticlesClient = request.getfixturevalue(viewer)
 
-    listed, _ = read_list(follower, official_spec, tag=tag)
-    assert state(listed) == {
-        first: (True, 1, True),
-        second: (False, 0, True),
-        third: (True, 2, False),
-    }
-    listed, _ = read_list(author, official_spec, tag=tag)
-    assert state(listed) == {
-        first: (False, 1, False),
-        second: (False, 0, False),
-        third: (True, 2, False),
-    }
+    listed, _ = read_list(client, official_spec, tag=tag)
+
+    assert shown(listed) == dict(zip(created, expected, strict=True))
 
 
 @pytest.mark.parametrize(
@@ -679,10 +695,10 @@ def test_list_does_not_show_other_users_favorites_and_follows(
     listed, _ = read_list(client, official_spec, tag=tag)
 
     # Only the counts are shared.
-    assert state(listed) == {
-        first: (False, 1, False),
-        second: (False, 0, False),
-        third: (False, 2, False),
+    assert shown(listed) == {
+        first: Shown(favorited=False, favorites_count=1, following=False),
+        second: Shown(favorited=False, favorites_count=0, following=False),
+        third: Shown(favorited=False, favorites_count=2, following=False),
     }
 
 
@@ -711,7 +727,10 @@ def test_favorited_filter_shows_the_readers_own_favorites(
     # The filter names `user`, but `favorited` is about whoever is asking.
     listed, _ = read_list(viewing_client, official_spec, favorited=user["username"])
 
-    assert state(listed) == {both: (favorited, 2, False), only_author: (False, 1, False)}
+    assert shown(listed) == {
+        both: Shown(favorited=favorited, favorites_count=2, following=False),
+        only_author: Shown(favorited=False, favorites_count=1, following=False),
+    }
 
 
 @backend_bug(48)
@@ -725,15 +744,15 @@ def test_list_changes_after_unfavoriting_and_unfollowing(
     slug = create_article(author)["slug"]
     follower.favorite(slug).raise_for_status()
     listed, _ = read_list(follower, official_spec, author=user["username"])
-    assert state(listed) == {slug: (True, 1, True)}
+    assert shown(listed) == {slug: Shown(favorited=True, favorites_count=1, following=True)}
 
     follower.unfavorite(slug).raise_for_status()
     listed, _ = read_list(follower, official_spec, author=user["username"])
-    assert state(listed) == {slug: (False, 0, True)}
+    assert shown(listed) == {slug: Shown(favorited=False, favorites_count=0, following=True)}
 
     reader_profiles.unfollow(user["username"]).raise_for_status()
     listed, _ = read_list(follower, official_spec, author=user["username"])
-    assert state(listed) == {slug: (False, 0, False)}
+    assert shown(listed) == {slug: Shown(favorited=False, favorites_count=0, following=False)}
 
 
 def test_feed_shows_each_user_their_own_favorites(
@@ -751,16 +770,16 @@ def test_feed_shows_each_user_their_own_favorites(
         client.favorite(slug).raise_for_status()
 
     listed, _ = read_feed(follower, official_spec)
-    assert state(listed) == {
-        shared: (True, 2, True),
-        single: (True, 1, True),
-        unloved: (False, 0, True),
+    assert shown(listed) == {
+        shared: Shown(favorited=True, favorites_count=2, following=True),
+        single: Shown(favorited=True, favorites_count=1, following=True),
+        unloved: Shown(favorited=False, favorites_count=0, following=True),
     }
     listed, _ = read_feed(other_follower, official_spec)
-    assert state(listed) == {
-        shared: (True, 2, True),
-        single: (False, 1, True),
-        unloved: (False, 0, True),
+    assert shown(listed) == {
+        shared: Shown(favorited=True, favorites_count=2, following=True),
+        single: Shown(favorited=False, favorites_count=1, following=True),
+        unloved: Shown(favorited=False, favorites_count=0, following=True),
     }
 
 
@@ -771,8 +790,8 @@ def test_feed_changes_after_favoriting_and_unfavoriting(
 
     follower.favorite(slug).raise_for_status()
     listed, _ = read_feed(follower, official_spec)
-    assert state(listed) == {slug: (True, 1, True)}
+    assert shown(listed) == {slug: Shown(favorited=True, favorites_count=1, following=True)}
 
     follower.unfavorite(slug).raise_for_status()
     listed, _ = read_feed(follower, official_spec)
-    assert state(listed) == {slug: (False, 0, True)}
+    assert shown(listed) == {slug: Shown(favorited=False, favorites_count=0, following=True)}
