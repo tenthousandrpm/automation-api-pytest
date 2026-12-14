@@ -5,6 +5,7 @@ description = "Black-box API tests for a RealWorld Backend"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "allure-pytest>=2.16.2",
     "httpx>=0.29.0",
     "openapi-core>=0.23.1",
     "pydantic-settings>=2.16.4",
@@ -17,7 +18,12 @@ package = false
 [tool.pytest]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = ["--import-mode=importlib"]
+addopts = [
+    "--import-mode=importlib",
+    # Every run replaces the results that `make report` shows.
+    "--alluredir=allure-results",
+    "--clean-alluredir",
+]
 strict = true
 markers = ["smoke: quick checks that show whether a Backend is worth testing further"]
 

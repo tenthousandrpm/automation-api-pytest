@@ -1,5 +1,7 @@
 .env
 .venv/
+allure-report/
+allure-results/
 __pycache__/
 .mypy_cache/
 .pytest_cache/

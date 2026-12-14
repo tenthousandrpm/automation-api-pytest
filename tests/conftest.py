@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterator
 import httpx
 import pytest
 
+from framework.backend_bugs import link_backend_bugs
 from framework.clients.articles import ArticlesClient
 from framework.clients.comments import CommentsClient
 from framework.clients.profiles import ProfilesClient
@@ -12,6 +13,10 @@ from framework.data import NewUser, credentials, new_user
 from framework.http_client import HttpClient
 from framework.official_spec import OfficialSpec
 from framework.settings import Settings
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    link_backend_bugs(items)
 
 
 @pytest.fixture(scope="session")

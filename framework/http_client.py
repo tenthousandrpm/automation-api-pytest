@@ -1,10 +1,15 @@
 from typing import Any
 
+import allure
 import httpx
 
 
 class HttpClient:
-    """Sends every request to the Backend, with a login token if it was given one."""
+    """Sends every request to the Backend, with a login token if it was given one.
+
+    Each request and response is attached to the Allure report in full. Nothing is hidden, because
+    the credentials and tokens belong to throwaway users.
+    """
 
     def __init__(self, connection: httpx.Client, token: str | None = None) -> None:
         self._connection = connection
@@ -17,6 +22,35 @@ class HttpClient:
     def request(
         self, method: str, path: str, *, json: Any = None, params: Any = None
     ) -> httpx.Response:
-        return self._connection.request(
+        request = self._connection.build_request(
             method, path, json=json, params=params, headers=self._headers
         )
+        endpoint = f"{method} {request.url.raw_path.decode()}"
+        # Attached before sending, so that it is in the report even if no response arrives.
+        _attach(
+            f"Request: {endpoint}",
+            f"{method} {request.url}",
+            request.headers,
+            request.content,
+        )
+        response = self._connection.send(request)
+        _attach(
+            f"Response: {response.status_code} to {endpoint}",
+            f"{response.http_version} {response.status_code} {response.reason_phrase}",
+            response.headers,
+            response.content,
+        )
+        return response
+
+
+def _attach(name: str, first_line: str, headers: httpx.Headers, body: bytes) -> None:
+    """Attach one HTTP message to the current test, if a report is being recorded."""
+    lines = [first_line]
+    lines += [f"{_decode(key)}: {_decode(value)}" for key, value in headers.raw]
+    text = "\n".join(lines) + "\n\n" + _decode(body)
+    allure.attach(text, name=name, attachment_type=allure.attachment_type.TEXT)
+
+
+def _decode(content: bytes) -> str:
+    """Show bytes that aren't valid UTF-8 as \\x escapes, so that none are lost."""
+    return content.decode(errors="backslashreplace")

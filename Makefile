@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down reset test smoke lint format
+.PHONY: help setup up down reset test smoke report report-file lint format
 
 help: ## Show the available commands
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -24,6 +24,16 @@ test: ## Run every test
 
 smoke: ## Run only the smoke tests
 	uv run pytest -m smoke
+
+report: report-file ## Create a report of the last test run and open it
+	uv run python -m webbrowser "file://$(CURDIR)/allure-report/index.html"
+
+# Allure runs in Docker, so that it doesn't need a local Node.js.
+report-file:
+	docker run --rm --user "$$(id -u):$$(id -g)" --env HOME=/tmp \
+		--volume "$(CURDIR):/work" --workdir /work node:24-slim \
+		npx --yes allure@3.34.1 awesome allure-results \
+		--output allure-report --single-file --name "RealWorld API tests"
 
 lint: ## Check lint rules, formatting and types
 	uv run ruff check
