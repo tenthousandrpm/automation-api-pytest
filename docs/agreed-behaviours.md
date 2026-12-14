@@ -43,6 +43,15 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 - **A comment id that isn't an integer is rejected with 404 or 422.** The spec lists both, so either is correct and the error doesn't have to name a particular key.
 - **An invalid token is rejected with 401 when listing comments.** The spec makes the login optional but also lists 401. This matches listing articles.
 
+## Favorites
+
+- **Favoriting an article again, or unfavoriting one you haven't favorited, is rejected with 422 and changes nothing.** The spec doesn't mention repeats. This differs from following, where a repeat succeeds.
+- **Favoriting and unfavoriting don't change `updatedAt`.** Only `favorited` and `favoritesCount` change, because the article itself wasn't edited.
+
+## Tags
+
+- **A tag that no article uses any more may stay in the tag list or disappear.** The spec doesn't say which tags are listed, so either is correct.
+
 ## Profiles and following
 
 - **Following someone again, or unfollowing someone you don't follow, succeeds with 200 and changes nothing.** The response shows the profile as usual.
