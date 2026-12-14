@@ -27,6 +27,13 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 - **An update moves `updatedAt` forward and leaves `createdAt` as it was.** RealWorld's own Hurl tests expect it too.
 - **An invalid token is ignored when reading a single article.** The response is the same as without a login, because the spec doesn't list 401 for `GET /articles/{slug}`.
 
+## Article lists
+
+- **Newest first means by `createdAt`.** Editing an article doesn't move it. The spec only says "most recent".
+- **Several filters together list only the articles that match all of them.**
+- **A very large `limit` or `offset` either works or is rejected with 422.** The spec sets no maximum, so either is correct. If it works, a large limit returns every match and a large offset returns an empty page.
+- **An invalid token is rejected with 401 when listing articles.** The spec makes the login optional but also lists 401. This is stricter than for profiles, where 200 is correct too.
+
 ## Profiles and following
 
 - **Following someone again, or unfollowing someone you don't follow, succeeds with 200 and changes nothing.** The response shows the profile as usual.
@@ -35,4 +42,4 @@ Expectations the maintainer agreed because the Official Spec is silent or ambigu
 
 ## Errors
 
-- **A rejected field is named in `errors`.** A 409 or 422 response caused by a field has that field's name as a key, such as `email`. The wording of the message is free. Login is the exception described above.
+- **A rejected field is named in `errors`.** A 409 or 422 response caused by a field or query parameter has its name as a key, such as `email` or `limit`. The wording of the message is free. Login is the exception described above.

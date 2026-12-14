@@ -14,5 +14,9 @@ class HttpClient:
         """Return a client for a logged-in user. This client stays as it is."""
         return HttpClient(self._connection, token)
 
-    def request(self, method: str, path: str, *, json: Any = None) -> httpx.Response:
-        return self._connection.request(method, path, json=json, headers=self._headers)
+    def request(
+        self, method: str, path: str, *, json: Any = None, params: Any = None
+    ) -> httpx.Response:
+        return self._connection.request(
+            method, path, json=json, params=params, headers=self._headers
+        )

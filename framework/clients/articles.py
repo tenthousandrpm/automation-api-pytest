@@ -12,6 +12,10 @@ class ArticlesClient:
     def create(self, article: Mapping[str, object]) -> httpx.Response:
         return self._http.request("POST", "/articles", json={"article": article})
 
+    def list(self, **query: object) -> httpx.Response:
+        """List articles, with any filters, `limit` and `offset` as keyword arguments."""
+        return self._http.request("GET", "/articles", params=query)
+
     def get(self, slug: str) -> httpx.Response:
         return self._http.request("GET", f"/articles/{slug}")
 
@@ -20,3 +24,6 @@ class ArticlesClient:
 
     def delete(self, slug: str) -> httpx.Response:
         return self._http.request("DELETE", f"/articles/{slug}")
+
+    def favorite(self, slug: str) -> httpx.Response:
+        return self._http.request("POST", f"/articles/{slug}/favorite")
