@@ -16,7 +16,7 @@ RealWorld is a blogging API that many projects implement from the same spec. Its
 Every endpoint in the Official Spec has tests for success and, where they apply, for errors and permissions:
 
 | Resource               | Examples of what is checked                                                              |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
 | Users                  | Registration, login, partial updates, taken names and emails, invalid tokens             |
 | Profiles               | Following changes only what the follower sees, repeated follows, following yourself      |
 | Articles               | Creating, editing and deleting, only by the author. Blank, invalid and very long values |
@@ -77,17 +77,20 @@ To run the tests for one resource, name its file: `uv run pytest tests/test_user
 
 The defaults need no configuration. To change them, copy `.env.example` to `.env`, or set environment variables:
 
-| Variable           | Default                                | What it sets                                           |
-| ------------------ | -------------------------------------- | ------------------------------------------------------ |
-| `BACKEND_PORT`     | `8001`                                 | The local port used by Docker Compose and the tests    |
-| `BACKEND_BASE_URL` | `http://localhost:<BACKEND_PORT>/api`  | The API to test, if it isn't the local Backend         |
+| Variable           | Default                                | What it sets                                            |
+| ------------------ | -------------------------------------- | ------------------------------------------------------- |
+| `BACKEND_PORT`     | `8001`                                 | The port on your machine where the Backend is published |
+| `BACKEND_BASE_URL` | `http://localhost:<BACKEND_PORT>/api`  | The API to test, if it isn't the local Backend          |
 
-`make test` and `make smoke` run in a container, where `localhost` is the container itself. To test another Backend on your own machine, [run the tests with uv](#development).
+`make test` and `make smoke` run in a container, which changes two things:
+
+- They reach the local Backend directly at `http://backend:8000/api`, whatever `BACKEND_PORT` is. They start it even if `BACKEND_BASE_URL` points to another one.
+- `localhost` is the container itself. To test another Backend on your own machine, [run the tests with uv](#development).
 
 ## How it fits together
 
 | Layer               | Where                        | What it does                                                                          |
-| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| ------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
 | Tests               | `tests/`                     | Say what is done and what is expected, directly or by calling the Official Spec check |
 | Resource clients    | `framework/clients/`         | Know the endpoints of one resource. They return the raw response and never judge it   |
 | Shared HTTP client  | `framework/http_client.py`   | Adds the base URL and the login token, and records each request and response          |
