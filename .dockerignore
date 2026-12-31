@@ -1,0 +1,4 @@
+# The image contains only the dependencies.
+*
+!pyproject.toml
+!uv.lock

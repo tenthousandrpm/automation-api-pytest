@@ -16,7 +16,7 @@ RealWorld is a blogging API that many projects implement from the same spec. Its
 Every endpoint in the Official Spec has tests for success and, where they apply, for errors and permissions:
 
 | Resource               | Examples of what is checked                                                              |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
 | Users                  | Registration, login, partial updates, taken names and emails, invalid tokens             |
 | Profiles               | Following changes only what the follower sees, repeated follows, following yourself      |
 | Articles               | Creating, editing and deleting, only by the author. Blank, invalid and very long values |
@@ -29,15 +29,15 @@ Every endpoint in the Official Spec has tests for success and, where they apply,
 
 ## Getting started
 
-You need Git, Make, [uv](https://docs.astral.sh/uv/) and Docker with Docker Compose.
+You need Git, Make and Docker with Docker Compose.
 
 ```bash
 git clone https://github.com/tenthousandrpm/automation-api-pytest.git
 cd automation-api-pytest
-make setup
-make up
-make smoke
+make test
 ```
+
+This fetches the Backend and the Official Spec, starts the Backend, and runs every test in a container. The first run takes longer, because it builds the images. `make smoke` does the same with only the smoke tests. The Backend keeps running afterwards, and `make down` stops it.
 
 Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled frontends, which the tests don't need.
 
@@ -45,16 +45,31 @@ Don't clone with `--recurse-submodules`: it also downloads the Backend's bundled
 
 | Command       | What it does                                                             |
 | ------------- | ------------------------------------------------------------------------ |
-| `make setup`  | Fetches the Backend and the Official Spec, and installs dependencies     |
-| `make up`     | Starts the Backend and waits until it is ready                           |
+| `make test`   | Starts the Backend and runs every test, in parallel                      |
+| `make smoke`  | Starts the Backend and runs only the smoke tests                         |
+| `make report` | Creates a report of the last test run and opens it                       |
+| `make up`     | Fetches and starts the Backend, and waits until it is ready              |
 | `make down`   | Stops the Backend and keeps its data                                     |
 | `make reset`  | Deletes the Backend's data and starts it again                           |
-| `make test`   | Runs every test, in parallel                                             |
-| `make smoke`  | Runs only the smoke tests                                                |
+
+These also need [uv](#development):
+
+| Command       | What it does                                                             |
+| ------------- | ------------------------------------------------------------------------ |
+| `make setup`  | Fetches the Backend and the Official Spec, and installs dependencies     |
 | `make fuzz`   | Sends the Backend requests generated from the Official Spec              |
-| `make report` | Creates a report of the last test run and opens it                       |
 | `make lint`   | Checks lint rules, formatting and types                                  |
 | `make format` | Fixes lint problems and formats the code                                 |
+
+## Development
+
+To work on the tests, install [uv](https://docs.astral.sh/uv/) and run them directly, without a container:
+
+```bash
+make setup
+make up
+uv run pytest
+```
 
 To run the tests for one resource, name its file: `uv run pytest tests/test_users.py`. Malformed requests to any resource are in `tests/test_malformed_requests.py`. Add `-n auto` to run them in parallel, with one process per CPU core, as `make test` does.
 
@@ -62,15 +77,20 @@ To run the tests for one resource, name its file: `uv run pytest tests/test_user
 
 The defaults need no configuration. To change them, copy `.env.example` to `.env`, or set environment variables:
 
-| Variable           | Default                                | What it sets                                           |
-| ------------------ | -------------------------------------- | ------------------------------------------------------ |
-| `BACKEND_PORT`     | `8001`                                 | The local port used by Docker Compose and the tests    |
-| `BACKEND_BASE_URL` | `http://localhost:<BACKEND_PORT>/api`  | The API to test, if it isn't the local Backend         |
+| Variable           | Default                                | What it sets                                            |
+| ------------------ | -------------------------------------- | ------------------------------------------------------- |
+| `BACKEND_PORT`     | `8001`                                 | The port on your machine where the Backend is published |
+| `BACKEND_BASE_URL` | `http://localhost:<BACKEND_PORT>/api`  | The API to test, if it isn't the local Backend          |
+
+`make test` and `make smoke` run in a container, which changes two things:
+
+- They reach the local Backend directly at `http://backend:8000/api`, whatever `BACKEND_PORT` is. They start it even if `BACKEND_BASE_URL` points to another one.
+- `localhost` is the container itself. To test another Backend on your own machine, [run the tests with uv](#development).
 
 ## How it fits together
 
 | Layer               | Where                        | What it does                                                                          |
-| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------- |
+| ------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
 | Tests               | `tests/`                     | Say what is done and what is expected, directly or by calling the Official Spec check |
 | Resource clients    | `framework/clients/`         | Know the endpoints of one resource. They return the raw response and never judge it   |
 | Shared HTTP client  | `framework/http_client.py`   | Adds the base URL and the login token, and records each request and response          |
