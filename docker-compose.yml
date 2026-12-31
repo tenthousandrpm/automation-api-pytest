@@ -34,5 +34,14 @@ services:
       timeout: 5s
       retries: 30
 
+  # Started only by `make test` and `make smoke`.
+  tests:
+    build: .
+    profiles: [tests]
+    volumes:
+      - .:/work
+    environment:
+      BACKEND_BASE_URL: ${BACKEND_BASE_URL:-http://backend:8000/api}
+
 volumes:
   db-data:
